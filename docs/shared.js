@@ -5,7 +5,7 @@
     station: { tagline: 'Electronic music. Experimental practice. Live performance. Beats.', intro: 'An artist-led collective exploring electronic music, experimental sound, live performance and beats. Tuesdays connect the studio to the listening room: new work, improvised sets and selections from Nairobi and beyond.', hours: 'Every Tuesday · 19:00–22:00 EAT', live: false },
     shows: [
       { id: 's1', title: 'Between the grooves', artist: 'Textures residents', date: '2026-12-08', start: '19:00', end: '22:00', tags: 'Live electronics / Broken beat / Leftfield', description: 'An example resident session moving between beat constructions, hardware improvisation and leftfield club selections.', poster: 'assets/poster-mist.png', published: true, featured: true },
-      { id: 's2', title: 'Beyond the familiar', artist: 'Guest selector', date: '2026-12-15', start: '19:00', end: '22:00', tags: 'Experimental / Electronic', description: 'A guest session for sounds outside the usual lanes.', poster: 'assets/poster-mist.png', published: true, featured: false },
+      { id: 's2', title: 'Beyond the familiar', artist: 'Guest selector', date: '2026-12-15', start: '19:00', end: '22:00', tags: 'Experimental / Electronic', description: 'A guest session for sounds outside the usual lanes.', poster: 'assets/poster-zahabu-sundowner.jpeg', published: true, featured: false },
       { id: 's3', title: 'A little closer', artist: 'Textures friends', date: '2026-12-22', start: '19:00', end: '22:00', tags: 'Beat session / Deconstructed club / Bass', description: 'An example beat session: unfinished loops, off-grid drums and experiments from the studio.', poster: 'assets/poster-sunday-service.jpeg', published: true, featured: false }
     ],
     artists: [
@@ -35,6 +35,9 @@
           // Refresh only the untouched initial artwork, preserving customised programmes.
           const originalFeature=value.shows.find(show=>show.id==='s1'&&show.title==='Between the grooves'&&show.poster==='assets/dj-sundowner.jpeg');
           if(originalFeature)originalFeature.poster='assets/poster-mist.png';
+          // Give the untouched second example its own poster, so the programme doesn't repeat one image.
+          const originalSecond=value.shows.find(show=>show.id==='s2'&&show.title==='Beyond the familiar'&&show.poster==='assets/poster-mist.png');
+          if(originalSecond)originalSecond.poster='assets/poster-zahabu-sundowner.jpeg';
           return value;
         }
       }

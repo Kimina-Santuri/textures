@@ -1,7 +1,7 @@
 (() => {
   const {read,save,reset,esc,safeImage,date,toast,audioFile}=Textures;
   let data=read(), selected, dirty=false;
-  const images=[['assets/dj-sundowner.jpeg','DJ photograph / Sundowner'],['assets/poster-mist.png','Existing Mist event poster'],['assets/poster-sunday-service.jpeg','Existing Sunday Service poster'],['assets/farcaster.jpg','Farcaster release artwork'],['assets/still-water.jpg','Still Water release artwork'],['assets/dj-mist.jpg','DJ photograph / The Mist'],['assets/community.jpg','Community photograph']];
+  const images=[['assets/dj-sundowner.jpeg','DJ photograph / Sundowner'],['assets/poster-mist.png','Existing Mist event poster'],['assets/poster-zahabu-sundowner.jpeg','Existing event poster / Zahabu Sundowner'],['assets/poster-sunday-service.jpeg','Existing Sunday Service poster'],['assets/farcaster.jpg','Farcaster release artwork'],['assets/still-water.jpg','Still Water release artwork'],['assets/dj-mist.jpg','DJ photograph / The Mist'],['assets/community.jpg','Community photograph']];
   function tab(){return ['shows','mixes','artists','station'].includes(location.hash.slice(1))?location.hash.slice(1):'shows';}
   function current(){const records=data[tab()];return Array.isArray(records)?records.find(x=>x.id===selected):undefined;}
   function field(label,name,value,type='text',extra=''){return `<label class="form-field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;}
