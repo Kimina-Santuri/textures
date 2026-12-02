@@ -34,3 +34,6 @@ html body :is(.brand,.new-brand,.console-emblem,.textures-monogram)>span{display
 html body :is(.brand,.new-brand){align-items:start}
 .dock-identity>.textures-monogram{float:left;font-size:40px;margin:0 16px 0 0;line-height:1}
 @media(max-width:600px){.dock-identity>.textures-monogram{font-size:34px;margin-right:12px}}
+/* The textures* star is drawn (SVG), not the ✳ character, which iPhones show as a green emoji. */
+.tx-star{display:inline-block;width:.92em;height:.92em;vertical-align:-.06em;overflow:visible}
+html body :is(.brand,.new-brand,.console-emblem,.textures-monogram)>span>.tx-star{display:block;width:1em;height:1em;vertical-align:0}

@@ -1,0 +1,80 @@
+/* Gallery section (home pages) and its full-size viewer. Thumbnails crop to a steady grid; the viewer
+   always shows the whole photograph. No image filters: photos keep their original colours. */
+
+.gallery { margin: 56px 0; }
+.gallery-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line, currentColor); }
+.gallery-heading h2 { margin: 0; font-size: clamp(26px, 3vw, 40px); }
+.gallery-heading span { font-size: 12px; color: var(--muted); }
+.gallery-grid { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+.gallery-item { margin: 0; min-width: 0; }
+.gallery-open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.gallery-open img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface, #ddd); }
+.gallery-open:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.gallery-caption { margin: 9px 0 0; font-size: 13px; line-height: 1.4; }
+.gallery-caption small { display: block; margin-top: 3px; font-size: 11px; color: var(--muted); }
+.gallery-number { display: none; }
+.gallery-note { margin-top: 16px; font-size: 11px; color: var(--muted); }
+
+/* Night radio: monitor tiles in the console column. */
+body[data-look=night] .gallery-grid { gap: 14px; }
+body[data-look=night] .gallery-open { border: 1px solid var(--line); padding: 6px; background: #000; transition: border-color .2s; }
+body[data-look=night] .gallery-open:hover { border-color: var(--accent); }
+body[data-look=night] .gallery-number { display: inline; margin-right: 8px; font-family: 'SFMono-Regular', Consolas, monospace; color: var(--accent); font-size: 11px; }
+body[data-look=night] .gallery-heading span, body[data-look=night] .gallery-caption small { font-family: 'SFMono-Regular', Consolas, monospace; text-transform: uppercase; letter-spacing: .06em; }
+
+/* Poster club: prints pinned to a cream wall, taped and tilted. */
+body[data-look=print] .gallery { margin: 0; padding: 50px var(--gutter) 60px; background: #f1e8d4; border-top: 3px solid #000; border-bottom: 3px solid #000; }
+body[data-look=print] .gallery-heading { border-bottom: 0; }
+body[data-look=print] .gallery-heading h2 { font-family: var(--display-font); text-transform: uppercase; font-size: clamp(44px, 7vw, 104px); line-height: .9; color: #000; }
+body[data-look=print] .gallery-heading span { color: #000; text-transform: uppercase; letter-spacing: .08em; }
+body[data-look=print] .gallery-grid { gap: 34px 26px; margin-top: 30px; }
+body[data-look=print] .gallery-item { position: relative; background: #fff; padding: 10px 10px 14px; border: 1px solid #000; box-shadow: 7px 8px 0 #000; transform: rotate(-1.6deg); }
+body[data-look=print] .gallery-item:nth-child(2n) { transform: rotate(1.3deg); }
+body[data-look=print] .gallery-item:nth-child(3n) { transform: rotate(-.6deg); }
+body[data-look=print] .gallery-item:nth-child(3n+1)::before { content: ''; position: absolute; top: -12px; left: 50%; width: 84px; height: 24px; background: rgba(150, 140, 200, .85); transform: translateX(-50%) rotate(-3deg); z-index: 1; }
+body[data-look=print] .gallery-caption, body[data-look=print] .gallery-caption small, body[data-look=print] .gallery-note { color: #000; }
+
+/* Field notes: a contact sheet with plate numbers. */
+body[data-look=field] .gallery { border-top: 1px solid var(--ink); padding-top: 22px; }
+body[data-look=field] .gallery-heading { border-bottom: 0; padding-bottom: 0; }
+body[data-look=field] .gallery-heading h2 { font-size: clamp(34px, 4vw, 56px); letter-spacing: -.03em; }
+body[data-look=field] .gallery-grid { gap: 26px 18px; }
+body[data-look=field] .gallery-open img { aspect-ratio: 1; }
+body[data-look=field] .gallery-caption { border-top: 1px solid var(--ink); padding-top: 7px; }
+body[data-look=field] .gallery-number { display: inline; margin-right: 8px; font-size: 11px; color: var(--muted); }
+
+/* Local signal: calm rounded grid. */
+body[data-look=signal] .gallery-open img { border-radius: 14px; }
+
+/* Red earth: one large lead photograph, then the rest. */
+body[data-look=ground] .gallery-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body[data-look=ground] .gallery-item:first-child { grid-column: span 2; grid-row: span 2; }
+body[data-look=ground] .gallery-item:first-child .gallery-open img { aspect-ratio: auto; height: calc(100% - 0px); min-height: 100%; }
+body[data-look=ground] .gallery-open img { border-radius: 3px; }
+
+@media (max-width: 700px) {
+  .gallery-grid, body[data-look=night] .gallery-grid, body[data-look=field] .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  /* Phones: the first photo runs full width, so the rest pair up evenly. */
+  .gallery-item:first-child { grid-column: 1 / -1; }
+  body[data-look=field] .gallery-item:first-child .gallery-open img { aspect-ratio: 4 / 3; }
+  body[data-look=ground] .gallery-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  body[data-look=ground] .gallery-item:first-child { grid-row: auto; grid-column: 1 / -1; }
+  body[data-look=ground] .gallery-item:first-child .gallery-open img { aspect-ratio: 4 / 3; height: auto; min-height: 0; }
+  body[data-look=print] .gallery-grid { gap: 26px 16px; }
+  body[data-look=print] .gallery-item { padding: 6px 6px 10px; box-shadow: 4px 5px 0 #000; }
+  .gallery-heading { flex-wrap: wrap; }
+  .gallery-heading span { flex-basis: 100%; }
+}
+
+/* The viewer: the whole photograph, caption, previous / next (arrow keys too). */
+.gallery-dialog { width: min(1100px, 94vw); max-height: 94vh; padding: 18px; border: 0; background: #0d0d0d; color: #f2f2f0; }
+.gallery-dialog::backdrop { background: rgba(0, 0, 0, .78); }
+.gallery-dialog .close-dialog { color: #f2f2f0; }
+.gallery-dialog figure { margin: 0; clear: both; }
+.gallery-dialog img { display: block; width: 100%; max-height: 74vh; object-fit: contain; }
+.gallery-dialog figcaption { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; margin-top: 12px; font-size: 14px; }
+.gallery-dialog figcaption span { color: #b9b9b5; font-size: 12px; }
+.gallery-dialog .gallery-count { margin-left: auto; }
+.gallery-steps { display: flex; justify-content: flex-end; gap: 10px; margin-top: 12px; }
+.gallery-steps button { min-width: 48px; min-height: 44px; border: 1px solid #555; background: none; color: #f2f2f0; font-size: 20px; cursor: pointer; }
+.gallery-steps button:hover, .gallery-steps button:focus-visible { border-color: #f2f2f0; }

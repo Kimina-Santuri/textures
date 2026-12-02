@@ -38,6 +38,8 @@
     if(existingAudio)dockMedia.append(existingAudio);
     document.getElementById('site').innerHTML=isArtists?TexturesArtists.render({data,look,artistId}):(isLive?TexturesLive:TexturesDesigns)[look]({data,shows,feature,mixes,player});
     if(isArtists)TexturesArtists.bind();
+    // Home pages: the gallery sits just before the collective section, in the design's own styling.
+    if(!isArtists&&!isLive&&window.TexturesGallery){const anchor=document.getElementById('collective');if(anchor)anchor.insertAdjacentHTML('beforebegin',TexturesGallery.section(data,look));}
     if(isLive){
       if(existingAudio)document.getElementById('live-audio').replaceWith(existingAudio);
       const input=document.getElementById('live-file-input');
@@ -78,11 +80,12 @@
     document.querySelectorAll('[data-calendar]').forEach(b=>b.onclick=()=>calendar(shows.find(s=>s.id===b.dataset.calendar)));
     document.querySelectorAll('[data-listen]').forEach(b=>b.onclick=()=>{if(b.dataset.listen==='live'&&!isLive)navigateLive();else openPlayer(b.dataset.listen,data);});
     document.querySelectorAll('[data-details]').forEach(b=>b.onclick=()=>openDetails(shows.find(s=>s.id===b.dataset.details)));
+    document.querySelectorAll('[data-gallery]').forEach(b=>b.onclick=()=>TexturesGallery.open(data,b.dataset.gallery));
   }
   let objectURL, playerRequest=0, liveObjectURL, liveFileName='', pendingRefresh=false;
   const wiredLiveAudio=new WeakSet();
   const dock=document.createElement('aside');dock.className='persistent-player';dock.setAttribute('aria-label','Persistent audio player');
-  dock.innerHTML='<div class="dock-identity"><span class="textures-monogram" aria-hidden="true">t<span>✳</span></span><span class="eyebrow">TEXTURES / LISTEN</span><strong id="dock-title">Off air · no broadcast connected</strong></div><div id="dock-media"></div><button class="button" id="dock-choose">Choose local audio</button><input id="dock-file" type="file" accept="audio/*" hidden>';
+  dock.innerHTML='<div class="dock-identity"><span class="textures-monogram" aria-hidden="true">t<span><svg class="tx-star" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 1.5v21M1.5 12h21M4.6 4.6l14.8 14.8M19.4 4.6 4.6 19.4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></span></span><span class="eyebrow">TEXTURES / LISTEN</span><strong id="dock-title">Off air · no broadcast connected</strong></div><div id="dock-media"></div><button class="button" id="dock-choose">Choose local audio</button><input id="dock-file" type="file" accept="audio/*" hidden>';
   document.body.append(dock);
   const dockTitle=document.getElementById('dock-title'),dockMedia=document.getElementById('dock-media');
   const column=document.createElement('div');column.className='listening-column';
