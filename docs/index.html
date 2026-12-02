@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111313">
+  <meta name="description" content="Local design studies for Textures, an independent Tuesday radio concept.">
+  <title>Textures — Tuesday radio</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="extra.css">
+  <link rel="stylesheet" href="explorations.css">
+  <link rel="stylesheet" href="new-directions.css">
+  <link rel="stylesheet" href="album-direction.css">
+  <link rel="stylesheet" href="typography.css">
+  <link rel="stylesheet" href="player-layouts.css">
+  <link rel="stylesheet" href="listening-room.css">
+  <meta name="robots" content="noindex,nofollow">
+</head>
+<body data-look="night">
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="study-bar">
+    <span class="study-label">TEXTURES <span>/ design preview</span></span>
+    <nav aria-label="Design direction" class="look-nav">
+      <a href="?look=night" data-look-link="night">Night radio</a>
+      <a href="?look=print" data-look-link="print">Poster club</a>
+      
+      <a href="?look=field" data-look-link="field">Field notes</a>
+      <a href="?look=signal" data-look-link="signal">Local signal</a>
+      <a href="?look=ground" data-look-link="ground">Red earth</a>
+      
+      
+      
+    </nav>
+    <nav class="view-nav" aria-label="Page preview"><a href="index.html" data-view="home">Home</a><a href="live.html" data-view="live">Live room</a><a href="artists.html" data-view="artists">Artists</a></nav>
+    <a class="cms-link" href="admin.html">Demo editor</a>
+  </div>
+  <div id="site"></div>
+  <dialog id="player-dialog" class="player-dialog" aria-labelledby="player-title">
+    <form method="dialog"><button class="close-dialog" aria-label="Close player">×</button></form>
+    <p class="eyebrow">Listening room / local preview</p>
+    <h2 id="player-title">The player</h2>
+    <p id="player-description"></p>
+    <audio id="audio-player" controls preload="none"></audio>
+    <div id="audio-empty"><p>No recording is attached to this mockup. You can choose an audio file from your computer to try the player.</p><label class="button file-button">Choose local audio<input id="audio-file" type="file" accept="audio/*"></label></div>
+    <p class="small muted" id="audio-detail">Nothing plays automatically. Files stay on this computer.</p>
+  </dialog>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="shared.js"></script>
+  <script src="designs.js"></script>
+  <script src="live.js"></script>
+  <script src="artists.js"></script>
+  <script src="directions.js"></script>
+  <script src="new-directions.js"></script>
+  <script src="listening-room.js"></script>
+  <script src="site.js"></script>
+</body>
+</html>
