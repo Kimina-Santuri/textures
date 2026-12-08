@@ -95,7 +95,7 @@ try {
   for (let i = 0; i < 50; i++) { try { await status(); break; } catch { await sleep(100); } }
   ok('Icecast starts with the server config', !!(await status()).server_id, ice.out);
 
-  run('bash', [path.join(here, '../server/setup/standby.sh')], {ICECAST_URL: iceUrl, STANDBY_FILE: standbyFile, STANDBY_CHECK_SECONDS: '1'});
+  run('bash', [path.join(here, '../server/setup/standby.sh')], {ICECAST_URL: iceUrl, STANDBY_FILE: standbyFile, STANDBY_CHECK_SECONDS: '1', STANDBY_DIR: path.join(tmp, 'rotation'), STANDBY_NOW: path.join(tmp, 'now.txt')});
   for (let i = 0; i < 50 && !(await mounts()).some(m => m.listenurl?.endsWith('/standby')); i++) await sleep(100);
   ok('the standby loop is on air', (await mounts()).some(m => m.listenurl?.endsWith('/standby')));
   await sleep(2500);
@@ -113,6 +113,23 @@ try {
   let back = false;
   for (let i = 0; i < 60 && !back; i++) { back = (await sbTitle()) === 'Textures · off air · Haze · Kimina'; if (!back) await sleep(200); }
   ok('new off-air music is picked up and the loop comes straight back, credits kept', back, `(got ${await sbTitle()})`);
+  // The off-air rotation (what the editor sets): two short tracks, shuffled; each one's credit as it starts.
+  const rot = path.join(tmp, 'rotation');
+  fs.mkdirSync(rot);
+  for (const n of ['a', 'b']) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=3', '-ac', '2', '-ar', '48000', '-c:a', 'libmp3lame', '-b:a', '128k', path.join(rot, `${n}.mp3`)]);
+  fs.writeFileSync(path.join(rot, 'shuffle'), 'on\n');
+  fs.writeFileSync(path.join(rot, 'playlist.txt'), `${path.join(rot, 'a.mp3')}\tTextures · off air · Track A · Basthma\tta\n${path.join(rot, 'b.mp3')}\tTextures · off air · Track B · Basthma\ttb\n`);
+  const seen = new Set();
+  let nowIds = new Set();
+  for (let i = 0; i < 70 && seen.size < 2; i++) {
+    const t = await sbTitle();
+    if (/Track [AB]/.test(t || '')) seen.add(t);
+    try { nowIds.add(fs.readFileSync(path.join(tmp, 'now.txt'), 'utf8').split('\t')[0]); } catch { /* not yet */ }
+    await sleep(250);
+  }
+  ok('the off-air rotation plays every track, each with its own credit', seen.size === 2, `(saw ${[...seen].join(' / ')})`);
+  ok('…and notes the track playing for the website', nowIds.has('ta') && nowIds.has('tb'), `(${[...nowIds].join(',')})`);
+  ok('…without the stream dropping', (await mounts()).some(m => m.listenurl?.endsWith('/standby')));
 
   // Data saver: re-encodes whatever /live carries (standby now) at 64 kbps.
   // Restarted when it stops, like systemd does on the server (Restart=always).

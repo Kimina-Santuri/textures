@@ -15,6 +15,9 @@ ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 ReadOnlyPaths=/var/lib/textures
+# Where the script notes the track playing, for the website's credit (the relay reads it).
+RuntimeDirectory=textures-standby
+RuntimeDirectoryMode=0755
 
 [Install]
 WantedBy=multi-user.target

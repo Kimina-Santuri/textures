@@ -91,3 +91,12 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .jstate:empty { display: none; }
 .offair { border: 1px solid var(--ink); padding: 16px; margin-top: 18px; }
 .picks small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--grey); }
+.offlist { list-style: none; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--soft); counter-reset: off; }
+.offlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--soft); }
+.offlist li.gone { opacity: .35; text-decoration: line-through; }
+.offgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 0 10px; }
+.offgrid .field { margin-bottom: 6px; }
+.offrow { display: flex; gap: 10px; align-items: center; }
+.offrow small { color: var(--grey); }
+.offlist .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 150px; }
+.offadd { border-top: 1px solid var(--ink); padding-top: 12px; }

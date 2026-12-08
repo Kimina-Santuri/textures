@@ -151,6 +151,15 @@
     },
   };
 
+  async function relayPost(path, body) {
+    if (!cfg.relayUrl) throw new Error('This needs the radio server.');
+    if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+    const r = await fetch(`${cfg.relayUrl}${path}`, {method: 'POST', headers: {Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'The radio server didn’t accept that.');
+    return j;
+  }
+
   const impl = mode === 'supabase' ? supa : local;
   window.TexturesAPI = {
     mode,
@@ -248,20 +257,16 @@
       const r = await fetch(`${cfg.relayUrl}/stitch/${encodeURIComponent(job)}`);
       return r.json();
     },
-    // The off-air music (the loop listeners hear when nobody is live) and its credits.
+    // The off-air rotation (what listeners hear when nobody is live): {shuffle, tracks: [{id, title, artist, album,
+    // link, url, seconds}], now: the track playing}.
     async standby() {
-      if (!cfg.relayUrl) return {title: '', artist: '', link: '', url: ''};
+      if (!cfg.relayUrl) return {shuffle: true, tracks: [], now: null};
       return (await fetch(`${cfg.relayUrl}/standby`)).json();
     },
-    // Staff: {url (an uploaded file, or leave as is), title, artist, link}.
-    async setStandby(o) {
-      if (!cfg.relayUrl) throw new Error('This needs the radio server.');
-      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
-      const r = await fetch(`${cfg.relayUrl}/standby`, {method: 'POST', headers: {Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json'}, body: JSON.stringify(o)});
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || 'Couldn’t save the off-air music.');
-      return j;
-    },
+    // Staff: add a track ({url of an uploaded file or a site mix, title, artist, album, link}), or save the whole
+    // list ({shuffle, tracks in order with their credits}; tracks left out are removed).
+    addStandbyTrack: o => relayPost('/standby/tracks', o),
+    setStandby: o => relayPost('/standby', o),
     session: () => session,
     accessToken: () => session?.access_token || '',
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

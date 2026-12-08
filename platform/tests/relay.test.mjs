@@ -24,7 +24,7 @@ const source = path.join(tmp, 'browser.webm');
 execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=6', '-filter_complex', 'amerge=inputs=2', '-c:a', 'libopus', '-b:a', '192k', source]);
 
 const relay = spawn(process.execPath, [path.join(here, '../server/relay/relay.mjs')], {
-  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: '', RESUME_MS: '2500', STANDBY_FILE: path.join(tmp, 'standby.mp3')},
+  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: '', RESUME_MS: '2500', STANDBY_DIR: path.join(tmp, 'standby'), STANDBY_NOW: path.join(tmp, 'now.txt')},
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let relayLog = '';
@@ -156,17 +156,28 @@ try {
   ok('a WAV upload is converted to MP3 and stored', /^local:uploads\/\d{4}-\d{2}-\d{2}-my-song-[\w]+\.mp3$/.test(up.url) && fs.existsSync(upFile) && Math.abs(probe(upFile) - 4) < 0.3 && up.seconds === 4, JSON.stringify(up));
   ok('…and no temporary files are left', fs.readdirSync(path.join(tmp, 'rec', 'work')).length === 0);
 
-  // Off-air music: staff set the loop and its credits; the site and listeners' players show the credits.
-  const setSb = body => fetch(`${base}/standby`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
-  ok('setting the off-air music needs a staff sign-in', (await fetch(`${base}/standby`, {method: 'POST', body: '{}'})).status === 403);
-  const sbSet = await (await setSb({url: up.url, title: 'Haze', artist: 'Kimina', link: 'https://kimina.co.ke'})).json();
-  ok('staff set the off-air music from an upload', fs.existsSync(path.join(tmp, 'standby.mp3')) && Math.abs(probe(path.join(tmp, 'standby.mp3')) - 4) < 0.3 && sbSet.title === 'Haze' && sbSet.seconds === 4, JSON.stringify(sbSet));
-  ok('…the standby player gets the credit text', fs.readFileSync(path.join(tmp, 'standby.txt'), 'utf8') === 'Textures · off air · Haze · Kimina');
+  // Off-air rotation: staff add tracks, edit credits, reorder, shuffle and remove; the site credits the one playing.
+  const sbDir = path.join(tmp, 'standby');
+  const post = (p, body) => fetch(`${base}${p}`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  ok('changing the off-air music needs a staff sign-in', (await fetch(`${base}/standby/tracks`, {method: 'POST', body: '{}'})).status === 403 && (await fetch(`${base}/standby`, {method: 'POST', body: '{}'})).status === 403);
+  const up2 = await (await fetch(`${base}/upload?name=Second.wav`, {method: 'POST', headers: auth, body: fs.readFileSync(wav)})).json();
+  await post('/standby/tracks', {url: up.url, title: 'Haze', artist: 'Kimina', link: 'https://kimina.co.ke'});
+  const added = await (await post('/standby/tracks', {url: up2.url, title: 'Not Right Now', artist: 'Basthma feat. Zowie Kengocha', album: 'Ngamani', link: 'javascript:alert(1)'})).json();
+  const lines = () => fs.readFileSync(path.join(sbDir, 'playlist.txt'), 'utf8').trim().split('\n');
+  ok('staff add tracks to the rotation (shuffled by default)', added.tracks.length === 2 && added.shuffle === true && added.tracks[1].seconds === 4 && fs.readFileSync(path.join(sbDir, 'shuffle'), 'utf8').trim() === 'on', JSON.stringify(added));
+  ok('…the player gets each file with its credit', lines().length === 2 && lines()[1].split('\t')[1] === 'Textures · off air · Not Right Now · Basthma feat. Zowie Kengocha' && fs.existsSync(lines()[0].split('\t')[0]));
+  ok('…odd links are dropped and the public list shows no file paths', added.tracks[1].link === '' && !JSON.stringify(added).includes(sbDir));
+  const [haze, nrn] = added.tracks;
+  const re = await (await post('/standby', {shuffle: false, tracks: [{...nrn, title: 'Not Right Now (edit)'}, haze]})).json();
+  ok('staff reorder, edit credits and turn shuffle off', re.tracks.map(t => t.title).join('|') === 'Not Right Now (edit)|Haze' && re.shuffle === false && lines()[0].includes('Not Right Now (edit)') && fs.readFileSync(path.join(sbDir, 'shuffle'), 'utf8').trim() === 'off', JSON.stringify(re));
+  fs.writeFileSync(path.join(tmp, 'now.txt'), `${haze.id}\tTextures · off air · Haze · Kimina\n`);
+  const nowList = await (await fetch(`${base}/standby`)).json();
+  await post('/standby', {shuffle: true, tracks: [nrn, haze]});   // also refreshes the status feed
   const offStatus = await (await fetch(`${base}/status`)).json();
-  ok('…and the site sees it while off air', offStatus.live === false && offStatus.offair?.title === 'Haze' && offStatus.offair?.artist === 'Kimina' && offStatus.offair?.link === 'https://kimina.co.ke/', JSON.stringify(offStatus));
-  const sb2 = await (await setSb({title: 'Haze (edit)', artist: 'Kimina', link: 'javascript:alert(1)'})).json();
-  ok('credits can change without new music, and odd links are dropped', sb2.title === 'Haze (edit)' && sb2.url === up.url && sb2.link === '', JSON.stringify(sb2));
-  ok('anyone can read the current off-air credits', (await (await fetch(`${base}/standby`)).json()).title === 'Haze (edit)');
+  ok('the site credits the track playing off air', nowList.now?.title === 'Haze' && offStatus.live === false && offStatus.offair?.title === 'Haze' && offStatus.offair?.artist === 'Kimina', JSON.stringify(offStatus));
+  const files = () => fs.readdirSync(sbDir).filter(f => f.endsWith('.mp3')).length;
+  const removed = await (await post('/standby', {shuffle: true, tracks: [haze]})).json();
+  ok('removing a track deletes its file', removed.tracks.length === 1 && files() === 1 && lines().length === 1);
 
   // Two 5 s "recordings" of the night, same format as the relay writes.
   for (const [n, f] of [['night-a.mp3', 300], ['night-b.mp3', 500]]) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=${f}:duration=5`, '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', path.join(tmp, 'rec', n)]);

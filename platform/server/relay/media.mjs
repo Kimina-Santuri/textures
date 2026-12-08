@@ -8,16 +8,19 @@
 //                                      Joins the recordings of those broadcasts (straight join, or a crossfade at each
 //                                      join), uploads one MP3 and adds it as a draft mix. Answers {job} at once.
 //   GET  /stitch/<job>                 {state: working|done|failed, progress 0–1, mixId, url, duration, error}
-//   GET  /standby                      the off-air music and its credits {title, artist, link, url, updated}
-//   POST /standby                      staff: JSON {url?, title, artist, link}. A new url (from Textures storage)
-//                                      replaces the off-air loop; standby.sh notices the new file or credits by
-//                                      itself (no restart). Credits show on the site and in listeners' players.
+//   GET  /standby                      the off-air rotation {shuffle, tracks: [{id, title, artist, album, link, url,
+//                                      seconds}], now: the track playing}. Public (no files or paths).
+//   POST /standby/tracks               staff: JSON {url, title, artist, album, link}: add a track (from Textures storage)
+//   POST /standby                      staff: JSON {shuffle, tracks: [{id, title, artist, album, link}]}: new order,
+//                                      credits and shuffle; tracks left out are removed. standby.sh follows within
+//                                      seconds, with no restart and no break in the stream.
 //
 // Everything heavy runs under `nice`, one job at a time, so a running stream always comes first.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
+import {loadPlaylist, savePlaylist, nowPlaying} from './standby-store.mjs';
 
 const AUDIO_EXT = /\.(mp3|wav|aiff?|flac|m4a|mp4|aac|ogg|oga|opus)$/i;
 
@@ -27,10 +30,8 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
   const work = path.join(recordDir, 'work');
   fs.mkdirSync(work, {recursive: true});
   const jobs = new Map();
-  const standbyFile = env.STANDBY_FILE || path.join(path.dirname(recordDir), 'standby.mp3');
-  const standbyInfo = standbyFile.replace(/\.mp3$/, '') + '.json';
-  const standbyText = standbyFile.replace(/\.mp3$/, '') + '.txt';   // read by standby.sh for the now-playing text
-  const readStandby = () => { try { return JSON.parse(fs.readFileSync(standbyInfo, 'utf8')); } catch { return {title: '', artist: '', link: '', url: '', updated: null}; } };
+  const standbyDir = env.STANDBY_DIR || path.join(path.dirname(recordDir), 'standby');
+  const standbyNow = env.STANDBY_NOW || '/run/textures-standby/now.txt';
   let busy = false;
 
   const publicUrl = key => (env.R2_PUBLIC_BASE ? `${env.R2_PUBLIC_BASE.replace(/\/$/, '')}/${key}` : key);
@@ -204,47 +205,63 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
 
   // ---------------------------------------------------------------- off-air music
   const clean = (v, n = 200) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
+  const linkOk = v => { try { const l = new URL(String(v || '')); return ['https:', 'http:'].includes(l.protocol) ? l.href.slice(0, 600) : ''; } catch { return ''; } };
+  const tidy = t => ({title: clean(t.title), artist: clean(t.artist), album: clean(t.album), link: linkOk(t.link)});
+  const publicStandby = () => {
+    const pl = loadPlaylist(standbyDir);
+    return {shuffle: pl.shuffle, tracks: pl.tracks.map(({id, title, artist, album, link, url, seconds: sec}) => ({id, title, artist, album, link, url, seconds: sec})), now: nowPlaying(standbyDir, standbyNow), updated: pl.updated};
+  };
+  async function addTrack(req, res) {
+    const who = await staff(req);
+    if (!who) return json(res, 403, {error: 'Sign in with a staff account to change the off-air music.'});
+    let o;
+    try { o = await readJson(req); } catch { return json(res, 400, {error: 'Bad request.'}); }
+    const src = clean(o.url, 600);
+    const id = `t${Date.now().toString(36)}${crypto.randomBytes(2).toString('hex')}`;
+    fs.mkdirSync(standbyDir, {recursive: true});
+    const file = `${id}.mp3`, dest = path.join(standbyDir, file), tmp = `${dest}.new`;
+    try {
+      if (src.startsWith('local:') && dev) fs.copyFileSync(path.join(recordDir, 'media', src.slice(6).replace(/\.\./g, '')), tmp);
+      else {
+        if (!env.R2_PUBLIC_BASE || !src.startsWith(env.R2_PUBLIC_BASE)) return json(res, 400, {error: 'Upload the music first (it has to be in Textures storage).'});
+        const r = await fetch(src);
+        if (!r.ok) throw new Error(`couldn’t fetch it (${r.status})`);
+        await fs.promises.writeFile(tmp, Buffer.from(await r.arrayBuffer()));
+      }
+      const codec = (await run(ffprobe, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', tmp]).catch(() => '')).trim();
+      if (!codec) throw Object.assign(new Error('That file has no audio we can read.'), {status: 415});
+      fs.renameSync(tmp, dest);
+      const pl = loadPlaylist(standbyDir);
+      pl.tracks.push({id, file, url: src, ...tidy(o), seconds: Math.round(await seconds(dest)), by: who.email});
+      savePlaylist(standbyDir, pl);
+      log(`off-air track added by ${who.email}: ${o.title || src}`);
+      onStandby();
+      json(res, 200, publicStandby());
+    } catch (e) {
+      fs.rmSync(tmp, {force: true});
+      log('off-air track failed:', e.message);
+      json(res, e.status || 500, {error: e.status ? e.message : 'Couldn’t add that track. Try again.'});
+    }
+  }
   async function setStandby(req, res) {
     const who = await staff(req);
     if (!who) return json(res, 403, {error: 'Sign in with a staff account to change the off-air music.'});
     let o;
     try { o = await readJson(req); } catch { return json(res, 400, {error: 'Bad request.'}); }
-    const info = {...readStandby(), title: clean(o.title), artist: clean(o.artist), link: '', updated: new Date().toISOString(), by: who.email};
-    try { const l = new URL(String(o.link || '')); if (['https:', 'http:'].includes(l.protocol)) info.link = l.href.slice(0, 600); } catch { /* no link */ }
-    const src = clean(o.url, 600);
-    if (src && src !== info.url) {
-      const tmp = `${standbyFile}.new`;
-      try {
-        if (src.startsWith('local:') && dev) fs.copyFileSync(path.join(recordDir, 'media', src.slice(6).replace(/\.\./g, '')), tmp);
-        else {
-          if (!env.R2_PUBLIC_BASE || !src.startsWith(env.R2_PUBLIC_BASE)) return json(res, 400, {error: 'Upload the music first (it has to be in Textures storage).'});
-          const r = await fetch(src);
-          if (!r.ok) throw new Error(`couldn’t fetch it (${r.status})`);
-          await fs.promises.writeFile(tmp, Buffer.from(await r.arrayBuffer()));
-        }
-        const codec = (await run(ffprobe, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'csv=p=0', tmp]).catch(() => '')).trim();
-        if (!codec) throw Object.assign(new Error('That file has no audio we can read.'), {status: 415});
-        fs.renameSync(tmp, standbyFile);
-        info.url = src;
-        info.seconds = Math.round(await seconds(standbyFile));
-      } catch (e) {
-        fs.rmSync(tmp, {force: true});
-        log('off-air music failed:', e.message);
-        return json(res, e.status || 500, {error: e.status ? e.message : 'Couldn’t set the off-air music. Try again.'});
-      }
-    }
-    fs.writeFileSync(standbyInfo, JSON.stringify(info, null, 1));
-    const credit = [info.title, info.artist].filter(Boolean).join(' · ');
-    fs.writeFileSync(standbyText, credit ? `Textures · off air · ${credit}` : 'Textures · back soon');
-    log(`off-air music set by ${who.email}: ${credit || '(no credits)'}${src ? ` ${src}` : ''}`);
-    onStandby(info);
-    json(res, 200, publicStandby(info));
+    if (!Array.isArray(o.tracks)) return json(res, 400, {error: 'Bad request.'});
+    const pl = loadPlaylist(standbyDir);
+    const byId = new Map(pl.tracks.map(t => [t.id, t]));
+    const tracks = o.tracks.map(t => byId.has(t?.id) ? {...byId.get(t.id), ...tidy(t)} : null).filter(Boolean);
+    savePlaylist(standbyDir, {shuffle: o.shuffle !== false, tracks});
+    log(`off-air rotation updated by ${who.email}: ${tracks.length} tracks, ${o.shuffle !== false ? 'shuffled' : 'in order'}`);
+    onStandby();
+    json(res, 200, publicStandby());
   }
-  const publicStandby = (i = readStandby()) => ({title: i.title || '', artist: i.artist || '', link: i.link || '', url: i.url || '', seconds: i.seconds || 0, updated: i.updated || null});
 
   const handle = async function handle(req, res, url) {
     if (url.pathname === '/standby' && req.method === 'GET') { json(res, 200, publicStandby()); return true; }
     if (url.pathname === '/standby' && req.method === 'POST') { await setStandby(req, res); return true; }
+    if (url.pathname === '/standby/tracks' && req.method === 'POST') { await addTrack(req, res); return true; }
     if (req.method === 'POST' && url.pathname === '/upload') { await upload(req, res, url); return true; }
     if (req.method === 'POST' && url.pathname === '/stitch') { await stitch(req, res); return true; }
     const m = /^\/stitch\/([\w-]+)$/.exec(url.pathname);
@@ -257,6 +274,6 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
     }
     return false;
   };
-  handle.standby = () => publicStandby();
+  handle.standby = () => nowPlaying(standbyDir, standbyNow);
   return handle;
 }

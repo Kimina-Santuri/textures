@@ -238,8 +238,8 @@ const mountOf = x => { try { return new URL(x.listenurl).pathname; } catch { ret
 
 // Off air, the site credits the music on the standby loop (set in the editor's Station tab).
 function offAir() {
-  const sb = media?.standby?.() || {};
-  return sb.title || sb.artist ? {offair: {title: sb.title, artist: sb.artist, link: sb.link}} : {};
+  const sb = media?.standby?.();
+  return sb && (sb.title || sb.artist) ? {offair: {title: sb.title, artist: sb.artist, album: sb.album, link: sb.link}} : {};
 }
 function refresh() {
   const live = sources.find(x => mountOf(x) === '/live');

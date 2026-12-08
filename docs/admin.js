@@ -280,52 +280,69 @@
     };    offAirBox(pane);
   }
 
-  // Off-air music: what listeners hear when nobody is live (and while a DJ reconnects), with its credits.
-  // Upload a file or pick one of the site's mixes or tracks; the radio server switches over within seconds.
+  // Off-air music: a rotation of tracks listeners hear when nobody is live (and while a DJ reconnects), shuffled or
+  // in order, each credited on the site and in listeners' players as it plays. Changes reach the stream in seconds.
   async function offAirBox(pane) {
-    const box = document.createElement('form');
-    box.className = 'offair edit';
+    const box = document.createElement('section');
+    box.className = 'offair';
     pane.append(box);
-    let cur = {};
-    try { cur = await api.standby(); } catch { /* server unreachable */ }
+    let sb = {shuffle: true, tracks: [], now: null};
+    try { sb = await api.standby(); } catch { box.innerHTML = '<p class="empty">The radio server can’t be reached right now.</p>'; return; }
     const songs = (data.mixes || []).filter(m => audioSrc(m.audioUrl));
-    box.innerHTML = `<h3 class="wide">Off-air music</h3>
-      <p class="wide" style="margin:0 0 12px;color:var(--grey);font-size:14px">Plays on loop when nobody is live, and while a DJ reconnects. The credit shows on the site and in listeners’ players (“Textures · off air · title · artist”).</p>
-      <div class="field wide">Now playing off air<div>${cur.url ? player(cur.url) : '<small style="text-transform:none;letter-spacing:0;font-weight:400">The current loop was set on the server (no preview here).</small>'}</div></div>
-      <div class="field wide">New music (optional)<div class="audiofield"><div class="aprev"></div><input name="url" type="url" placeholder="Upload a file or choose one below; leave empty to keep the current music" maxlength="600">
-        <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" id="offfile" hidden></label>
-        ${songs.length ? `<select id="offpick" style="min-height:34px;border:1px solid var(--ink);background:var(--paper)"><option value="">…or use a mix or track from the site</option>${songs.map(m => `<option value="${esc(m.id)}">${esc(m.title)} · ${esc(artistText(m))}</option>`).join('')}</select>` : ''}</div>
-        <div class="bar" hidden><i></i></div></div></div>
-      <label class="field">Title<input name="title" value="${esc(cur.title || '')}" maxlength="200" placeholder="e.g. Haze"></label>
-      <label class="field">Artist<input name="artist" value="${esc(cur.artist || '')}" maxlength="200" placeholder="e.g. Kimina"></label>
-      <label class="field wide">Link (optional: where listeners can find it)<input name="link" type="url" value="${esc(cur.link || '')}" maxlength="600" placeholder="https://"></label>
-      <div class="acts"><button class="btn primary" type="submit">Save off-air music</button></div>`;
-    const url = box.querySelector('[name=url]'), prev = box.querySelector('.aprev'), bar = box.querySelector('.bar');
+    const mins = sec => sec ? `${Math.floor(sec / 60)}:${String(Math.round(sec % 60)).padStart(2, '0')}` : '';
+    const total = sb.tracks.reduce((a, t) => a + (t.seconds || 0), 0);
+    box.innerHTML = `<h3>Off-air music</h3>
+      <p style="margin:0 0 12px;color:var(--grey);font-size:14px">Plays when nobody is live and while a DJ reconnects. Each track’s credit shows on the site and in listeners’ players as it plays${sb.now ? `. <b style="color:var(--ink)">Playing now: ${esc(sb.now.title)}${sb.now.artist ? ` · ${esc(sb.now.artist)}` : ''}</b>` : ''}.</p>
+      <label class="check"><input type="checkbox" id="offshuffle" ${sb.shuffle ? 'checked' : ''}> Shuffle (a new order every round)</label>
+      ${sb.tracks.length ? `<ol class="offlist" id="offlist">${sb.tracks.map(t => `<li data-id="${esc(t.id)}">
+          <div class="offmain"><div class="offgrid">
+            <label class="field">Title<input data-k="title" value="${esc(t.title)}" maxlength="200"></label>
+            <label class="field">Artist<input data-k="artist" value="${esc(t.artist)}" maxlength="200"></label>
+            <label class="field">Album<input data-k="album" value="${esc(t.album || '')}" maxlength="200"></label>
+            <label class="field">Link<input data-k="link" type="url" value="${esc(t.link || '')}" maxlength="600" placeholder="https://"></label></div>
+            <div class="offrow">${player(t.url)}<small>${mins(t.seconds)}</small></div></div>
+          <div class="acts"><button class="btn small" type="button" data-up aria-label="Move up">↑</button><button class="btn small" type="button" data-down aria-label="Move down">↓</button><button class="btn small" type="button" data-remove>Remove</button></div></li>`).join('')}</ol>
+        <p style="margin:6px 0 12px;color:var(--grey);font-size:14px">${sb.tracks.length} track${sb.tracks.length === 1 ? '' : 's'}, ${Math.round(total / 60)} min in all.</p>` : '<p class="empty" style="padding:6px 0 12px">No tracks yet: listeners hear silence off air. Add one below.</p>'}
+      <div class="acts" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px"><button class="btn primary" type="button" id="offsave">Save rotation</button></div>
+      <div class="offadd"><b>Add a track</b>
+        <div class="upl" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" id="offfile" multiple hidden></label>
+        ${songs.length ? `<select id="offpick" style="min-height:34px;border:1px solid var(--ink);background:var(--paper)"><option value="">…or add a mix or track from the site</option>${songs.map(m => `<option value="${esc(m.id)}">${esc(m.title)} · ${esc(artistText(m))}</option>`).join('')}</select>` : ''}
+        <small style="color:var(--grey)">You can choose several files at once. File names like “Title - Artist.mp3” fill in the credits.</small></div>
+        <div class="bar" hidden><i></i></div><p class="jstate" id="offstate" aria-live="polite"></p></div>`;
+    const list = $('offlist'), state = $('offstate'), bar = box.querySelector('.bar');
+    if (list) list.addEventListener('click', e => {
+      const li = e.target.closest('li'); if (!li) return;
+      if (e.target.closest('[data-up]') && li.previousElementSibling) li.previousElementSibling.before(li);
+      if (e.target.closest('[data-down]') && li.nextElementSibling) li.nextElementSibling.after(li);
+      if (e.target.closest('[data-remove]')) { li.classList.toggle('gone'); e.target.textContent = li.classList.contains('gone') ? 'Keep' : 'Remove'; }
+    });
+    const again = () => { box.remove(); offAirBox(pane); };
+    $('offsave').onclick = async () => {
+      const tracks = list ? [...list.children].filter(li => !li.classList.contains('gone')).map(li => ({id: li.dataset.id, ...Object.fromEntries([...li.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.value.trim()]))})) : [];
+      const dropping = list ? list.querySelectorAll('.gone').length : 0;
+      if (dropping && !confirm(`Remove ${dropping} track${dropping === 1 ? '' : 's'} from the off-air music?`)) return;
+      try { await api.setStandby({shuffle: $('offshuffle').checked, tracks}); toast('Saved. The off-air stream follows within a few seconds.'); again(); } catch (err) { toast(err.message); }
+    };
+    // "01. Title - Artist feat. X.mp3" → title and artist
+    const fromName = n => { const base = n.replace(/\.[^.]+$/, '').replace(/^\s*\d+[\s.\-_]+/, ''); const i = base.lastIndexOf(' - '); return i > 0 ? {title: base.slice(0, i).trim(), artist: base.slice(i + 3).trim()} : {title: base.trim(), artist: ''}; };
     $('offfile').onchange = async () => {
-      const file = $('offfile').files[0]; if (!file) return;
-      bar.hidden = false; toast(`Uploading ${file.name}…`);
+      const files = [...$('offfile').files]; if (!files.length) return;
+      bar.hidden = false;
       try {
-        const up = await api.uploadAudio(file, p => { bar.firstElementChild.style.width = `${Math.round(p * 100)}%`; });
-        url.value = up.url; prev.innerHTML = player(up.url);
-        if (!box.querySelector('[name=title]').value) box.querySelector('[name=title]').value = file.name.replace(/\.[^.]+$/, '');
-        toast('Uploaded. Check the credits, then Save off-air music.');
-      } catch (err) { toast(err.message); }
-      bar.hidden = true;
+        for (const [n, file] of files.entries()) {
+          state.textContent = `Uploading ${n + 1} of ${files.length}: ${file.name}`;
+          const up = await api.uploadAudio(file, p => { bar.firstElementChild.style.width = `${Math.round(p * 100)}%`; });
+          state.textContent = `Adding ${file.name} to the rotation…`;
+          await api.addStandbyTrack({url: up.url, ...fromName(file.name)});
+        }
+        toast(`${files.length} track${files.length === 1 ? '' : 's'} added. Check the credits, then Save rotation if you change anything.`);
+        again();
+      } catch (err) { state.textContent = err.message; bar.hidden = true; }
     };
-    if ($('offpick')) $('offpick').onchange = () => {
+    if ($('offpick')) $('offpick').onchange = async () => {
       const m = songs.find(x => x.id === $('offpick').value); if (!m) return;
-      url.value = m.audioUrl; prev.innerHTML = player(m.audioUrl);
-      box.querySelector('[name=title]').value = m.title; box.querySelector('[name=artist]').value = artistText(m);
-    };
-    box.onsubmit = async e => {
-      e.preventDefault();
-      const f = new FormData(box), btn = box.querySelector('[type=submit]');
-      btn.disabled = true; toast('Saving… (a long mix takes a moment to reach the server)');
-      try {
-        await api.setStandby({url: f.get('url').trim(), title: f.get('title').trim(), artist: f.get('artist').trim(), link: f.get('link').trim()});
-        toast('Saved. Listeners off air hear it within a few seconds.');
-        box.remove(); offAirBox(pane);
-      } catch (err) { toast(err.message); btn.disabled = false; }
+      state.textContent = `Adding ${m.title}… (a long mix takes a moment)`;
+      try { await api.addStandbyTrack({url: m.audioUrl, title: m.title, artist: artistText(m)}); toast('Added.'); again(); } catch (err) { state.textContent = err.message; }
     };
   }
 
