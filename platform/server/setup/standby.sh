@@ -64,6 +64,7 @@ reader() {
         [[ -f "$WORK/reload" ]] && break
         IFS=$'\t' read -r file credit id <<<"$line"
         [[ -s "$file" ]] || continue
+        credit="$(awk -F'\t' -v id="$id" '$3 == id { print $2; exit }' "$LIST" 2>/dev/null || true)"; credit="${credit:-Textures · off air}"
         note_now "$id" "$credit"
         set_meta "$credit"
         play -i "$file"
@@ -79,14 +80,25 @@ reader() {
     fi
   done
 }
-watcher() {   # a new list or file: cut the current track and start a fresh round
-  local list_at shuf_at file_at info_at
-  list_at="$(stamp "$LIST")"; shuf_at="$(stamp "$SHUF")"; file_at="$(stamp "$FILE")"; info_at="$(stamp "$INFO")"
+shuf_state() { cat "$SHUF" 2>/dev/null || true; }
+tracks_of() { { cut -f1,3 "$LIST" 2>/dev/null || true; } | sort | cksum; }
+watcher() {   # new tracks or shuffle setting: cut the current track and start a fresh round; new credits: just the text
+  local list_at shuf_at file_at info_at set_at id credit
+  list_at="$(stamp "$LIST")"; shuf_at="$(shuf_state)"; file_at="$(stamp "$FILE")"; info_at="$(stamp "$INFO")"; set_at="$(tracks_of)"
   while sleep "$CHECK_EVERY"; do
-    if [[ "$(stamp "$LIST")" != "$list_at" || "$(stamp "$SHUF")" != "$shuf_at" || "$(stamp "$FILE")" != "$file_at" ]]; then
-      list_at="$(stamp "$LIST")"; shuf_at="$(stamp "$SHUF")"; file_at="$(stamp "$FILE")"
-      sleep 1; touch "$WORK/reload"
-      [[ -f "$WORK/reader" ]] && kill "$(cat "$WORK/reader")" 2>/dev/null || true
+    if [[ "$(stamp "$LIST")" != "$list_at" || "$(shuf_state)" != "$shuf_at" || "$(stamp "$FILE")" != "$file_at" ]]; then
+      list_at="$(stamp "$LIST")"; file_at="$(stamp "$FILE")"
+      sleep 1
+      if [[ "$(tracks_of)" == "$set_at" && "$(shuf_state)" == "$shuf_at" && -s "$LIST" ]]; then
+        # Same tracks, new credits: update the one playing now.
+        id="$(cut -f1 "$NOW" 2>/dev/null || true)"
+        credit="$(awk -F'\t' -v id="$id" '$3 == id { print $2; exit }' "$LIST" 2>/dev/null || true)"
+        if [[ -n "$id" && -n "$credit" ]]; then note_now "$id" "$credit"; set_meta "$credit"; fi
+      else
+        set_at="$(tracks_of)"; shuf_at="$(shuf_state)"
+        touch "$WORK/reload"
+        [[ -f "$WORK/reader" ]] && kill "$(cat "$WORK/reader")" 2>/dev/null || true
+      fi
     fi
     if [[ "$(stamp "$INFO")" != "$info_at" ]]; then info_at="$(stamp "$INFO")"; [[ -s "$LIST" ]] || set_meta "$(legacy_text)"; fi
   done

@@ -130,6 +130,20 @@ try {
   ok('the off-air rotation plays every track, each with its own credit', seen.size === 2, `(saw ${[...seen].join(' / ')})`);
   ok('…and notes the track playing for the website', nowIds.has('ta') && nowIds.has('tb'), `(${[...nowIds].join(',')})`);
   ok('…without the stream dropping', (await mounts()).some(m => m.listenurl?.endsWith('/standby')));
+  // Editing a credit (same tracks): the track playing keeps playing and its credit changes. 20 s tracks for room.
+  for (const n of ['c', 'd']) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=20', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '128k', path.join(rot, `${n}.mp3`)]);
+  const longList = cred => `${path.join(rot, 'c.mp3')}\tTextures · off air · Track C · ${cred}\ttc\n${path.join(rot, 'd.mp3')}\tTextures · off air · Track D · ${cred}\ttd\n`;
+  const writeList = text => { fs.writeFileSync(path.join(rot, 'playlist.txt.tmp'), text); fs.renameSync(path.join(rot, 'playlist.txt.tmp'), path.join(rot, 'playlist.txt')); };
+  writeList(longList('Basthma'));
+  let playingId = '';
+  for (let i = 0; i < 60 && !/^t[cd]$/.test(playingId); i++) { await sleep(200); try { playingId = fs.readFileSync(path.join(tmp, 'now.txt'), 'utf8').split('\t')[0]; } catch { /* not yet */ } }
+  await sleep(1500);
+  writeList(longList('Basthma x Xtatic'));
+  fs.writeFileSync(path.join(rot, 'shuffle'), 'on\n');   // rewritten on every save; same setting
+  let edited = false;
+  for (let i = 0; i < 50 && !edited; i++) { await sleep(150); edited = /Basthma x Xtatic/.test((await sbTitle()) || ''); }
+  const stillId = fs.readFileSync(path.join(tmp, 'now.txt'), 'utf8').split('\t')[0];
+  ok('editing a credit updates it without skipping the track', edited && stillId === playingId, `(${playingId} → ${stillId}, ${await sbTitle()})`);
 
   // Data saver: re-encodes whatever /live carries (standby now) at 64 kbps.
   // Restarted when it stops, like systemd does on the server (Restart=always).

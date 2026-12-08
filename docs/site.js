@@ -101,7 +101,8 @@
   };
   const icon = on => {
     $('playicon').innerHTML = on ? PAUSE : PLAY; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play the live stream');
-    if ($('heroplay')) { $('heroicon').innerHTML = on ? PAUSE : PLAY; $('herotext').textContent = on ? 'Pause' : 'Listen live'; $('heroplay').classList.toggle('playing', on); }
+    // Off air the button says so (pressing it still plays the off-air music).
+    if ($('heroplay')) { $('heroicon').innerHTML = on ? PAUSE : PLAY; $('herotext').textContent = on ? 'Pause' : status.live ? 'Listen live' : 'Off air'; $('heroplay').classList.toggle('playing', on); $('heroplay').classList.toggle('offair', !status.live); $('heroplay').setAttribute('aria-label', on ? 'Pause' : status.live ? 'Listen live' : 'Off air: play the off-air music'); }
   };
   function stop() { audio.pause(); audio.removeAttribute('src'); audio.load(); icon(false); paintBar(); }
   function playLive() {
@@ -152,6 +153,7 @@
   async function poll() {
     try { status = await api.live(); } catch { status = {live: false}; }
     paintBar();
+    if (audio.paused) icon(false);
   }
 
 

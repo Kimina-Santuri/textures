@@ -30,13 +30,15 @@
     const lite = cfg.liteUrl || main.replace(/\/live$/, '/lite');
     return `${saver.checked && lite ? lite : main}?t=${Date.now()}`;
   };
-  const icon = on => { $('playicon').innerHTML = on ? PAUSE : PLAY; $('playtext').textContent = on ? 'Pause' : 'Listen live'; $('play').classList.toggle('playing', on); };
+  // Off air the button says so (pressing it still plays the off-air music).
+  let onAir = false;
+  const icon = on => { $('playicon').innerHTML = on ? PAUSE : PLAY; $('playtext').textContent = on ? 'Pause' : onAir ? 'Listen live' : 'Off air'; $('play').classList.toggle('playing', on); $('play').classList.toggle('offair', !onAir); $('play').setAttribute('aria-label', on ? 'Pause' : onAir ? 'Listen live' : 'Off air: play the off-air music'); };
   function stop() { audio.pause(); audio.removeAttribute('src'); audio.load(); icon(false); }
   function play() {
     if (!cfg.streamUrl) return;
     audio.src = src();
     $('hint').textContent = 'Connecting…';
-    audio.play().then(() => { icon(true); $('hint').textContent = ''; }).catch(() => { icon(false); $('hint').textContent = 'Couldn’t start the stream. Press Listen live to try again.'; });
+    audio.play().then(() => { icon(true); $('hint').textContent = ''; }).catch(() => { icon(false); $('hint').textContent = 'Couldn’t start the stream. Press the button to try again.'; });
   }
   $('play').addEventListener('click', () => (audio.paused ? play() : stop()));
   saver.addEventListener('change', () => { localStorage.setItem('textures-saver', saver.checked ? '1' : '0'); if (!audio.paused) play(); });
@@ -51,11 +53,14 @@
     let s;
     try { s = await api.live(); } catch { s = {live: false}; }
     $('state').classList.toggle('on', !!s.live);
+    onAir = !!s.live;
+    if (audio.paused) icon(false);
     $('statetext').textContent = s.live ? 'Live now' : 'Off air';
     $('title').textContent = s.live ? stationTitle(s.title, s.since) : 'Textures';
-    $('sub').textContent = s.live ? (s.reconnecting ? 'Back in a moment: the host is reconnecting. Keep listening.' : djName(s.dj) ? `with ${djName(s.dj)}` : 'Live from Nairobi') : s.offair ? `Off air: playing ${[s.offair.title && `“${s.offair.title}”`, s.offair.artist && `by ${s.offair.artist}`].filter(Boolean).join(' ')}. Back on Tuesday at 19:00 EAT.` : 'Back on Tuesday at 19:00 EAT. Press Listen live for the standby loop.';
+    $('sub').textContent = s.live ? (s.reconnecting ? 'Back in a moment: the host is reconnecting. Keep listening.' : djName(s.dj) ? `with ${djName(s.dj)}` : 'Live from Nairobi') : s.offair ? `Off air: playing ${[s.offair.title && `“${s.offair.title}”`, s.offair.artist && `by ${s.offair.artist}`].filter(Boolean).join(' ')}. Back on Tuesday at 19:00 EAT.` : 'Back on Tuesday at 19:00 EAT.';
     const n = Number(s.listeners) || 0;
     $('count').textContent = s.live ? String(n) : '–';
+    $('count').parentElement.hidden = !s.live;   // off air: the button already says so
     $('countlabel').textContent = s.live ? (n === 1 ? 'person listening' : 'listening now') : 'off air';
     $('since').textContent = s.live && s.since ? `On air since ${new Date(s.since).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi'})} EAT` : '';
     document.title = s.live ? `● ${stationTitle(s.title, s.since)}` : 'Textures · Live';
