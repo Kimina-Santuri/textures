@@ -9,11 +9,14 @@ import shutil
 PROJECT = Path(__file__).resolve().parents[1]
 SOURCE = PROJECT / 'mockups'
 REPO = PROJECT / 'github-preview'
-PUBLIC = REPO / 'docs'
+DOCS = REPO / 'docs'
+PUBLIC = DOCS / 'preview'   # 2026-12-08: the five-design preview moved to /preview/; the working site is at the root.
+SITE = PROJECT / 'site'
+WEB = PROJECT / 'platform' / 'web'
 REPO.mkdir(exist_ok=True)
-if PUBLIC.exists():
-    shutil.rmtree(PUBLIC)  # Generated output only; authoritative sources live in mockups/.
-PUBLIC.mkdir()
+if DOCS.exists():
+    shutil.rmtree(DOCS)  # Generated output only; authoritative sources live in mockups/, site/ and platform/web/.
+PUBLIC.mkdir(parents=True)
 for pattern in ('*.html', '*.css', '*.js'):
     for source in SOURCE.glob(pattern):
         shutil.copy2(source, PUBLIC / source.name)
@@ -52,38 +55,20 @@ Space Grotesk Bold: copyright 2020 The Space Grotesk Project Authors, SIL Open F
 
 Other text requests system fonts. Local commercial/demo font binaries are excluded.
 ''')
-(REPO / 'README.md').write_text('''# Textures design preview
-
-Five design directions for an electronic and experimental music collective in Nairobi.
-
-Intended preview URL: https://kimina-santuri.github.io/textures/
-
-GitHub Pages source: main branch, /docs. No build or runtime dependencies. .nojekyll disables Jekyll.
-
-Home, Live room and Artists keep the selected design. Public-page navigation retains loaded audio.
-No stream is connected. No audio autoplays. The demo editor saves only in each visitor's browser;
-it does not publish edits to GitHub or share them with other viewers. Local audio is never uploaded.
-
-All programme/roster information is illustrative. This is a design preview, not the production site.
-The generated docs folder excludes local planning notes, absolute file paths and commercial/demo
-font binaries. System font fallbacks are used where the local mockups use downloaded Futura fonts.
-Space Grotesk is bundled with its OFL licence. No analytics or backend credentials.
-
-Generated from the local Textures mockups; edit the source project rather than docs. The Pages URL
-above is the intended address and is not a claim that deployment has completed.
-''')
-(REPO / 'AGENTS.md').write_text('''# Textures GitHub preview
-
-Generated client design preview. Authoritative source and full handover are in the local Textures project.
-Keep this repo limited to docs/, README.md, AGENTS.md and .gitignore. Never add local planning notes,
-credentials, browser storage or downloaded commercial/demo fonts. Images remain unfiltered.
-Pages publishes main:/docs. No production stream or shared CMS. Only commit/push when authorised.
-''')
-(REPO / '.gitignore').write_text('.DS_Store\n.env*\n.claude/\nnode_modules/\n__pycache__/\n')
+# The working site (site/ + the platform's website scripts) at the root of the Pages site.
+for source in SITE.rglob('*'):
+    if source.is_file() and source.name != '.DS_Store':
+        target = DOCS / source.relative_to(SITE)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+for name in ('textures-api.js', 'go-live.js'):
+    shutil.copy2(WEB / name, DOCS / name)
+(DOCS / '.nojekyll').touch()
+(DOCS / 'robots.txt').write_text('User-agent: *\nDisallow: /\n')
 digest = hashlib.sha256()
 for p in sorted(PUBLIC.rglob('*')):
     if p.is_file():
         digest.update(str(p.relative_to(PUBLIC)).encode())
         digest.update(p.read_bytes())
 (PUBLIC / 'build.json').write_text(json.dumps({'build': digest.hexdigest(), 'preview': 'Textures'}, indent=2) + '\n')
-print(f'Prepared {REPO} (Pages source: docs/)')
+print('Built docs/ (site) and docs/preview/ (five designs).')

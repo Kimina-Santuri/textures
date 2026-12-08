@@ -1,31 +1,13 @@
 # Textures
 
-Radio site and platform for Textures, a Tuesday electronic and experimental music collective in Nairobi.
-The live site is https://textures.co.ke (holding page, repo Kimina-Santuri/textures-site).
+Test site for Textures, a Tuesday radio collective in Nairobi: https://kimina-santuri.github.io/textures/ (noindex).
 
-| Folder | What |
-|---|---|
-| `docs/` | Client design preview (GitHub Pages) |
-| `platform/` | Website API, Go live, Supabase database, radio relay and server setup, tests |
-| `holding-site/` | The textures.co.ke holding page |
-| `notes/` | Project record, test-day runbook, streaming research and costs |
+- `docs/`: the working site (black and white, live bar, schedule, mixes, artists, gallery) and the staff editor
+  (`docs/admin.html`: staff sign up with their own email; an admin gives roles). Content lives in Supabase; the
+  live stream and Go live run on the Textures radio server. Built by `scripts/prepare_github.py` from `site/` and
+  `platform/web/` in the local project: edit those, not `docs/`.
+- `docs/preview/`: the earlier five-design preview (its demo editor saves only in the visitor's browser).
+- `platform/`: radio server, relay, Supabase migrations and tests. `holding-site/`: the textures.co.ke holding page.
 
-## Design preview
-
-Five design directions for an electronic and experimental music collective in Nairobi.
-
-Intended preview URL: https://kimina-santuri.github.io/textures/
-
-GitHub Pages source: main branch, /docs. No build or runtime dependencies. .nojekyll disables Jekyll.
-
-Home, Live room and Artists keep the selected design. Public-page navigation retains loaded audio.
-No stream is connected. No audio autoplays. The demo editor saves only in each visitor's browser;
-it does not publish edits to GitHub or share them with other viewers. Local audio is never uploaded.
-
-All programme/roster information is illustrative. This is a design preview, not the production site.
-The generated docs folder excludes local planning notes, absolute file paths and commercial/demo
-font binaries. System font fallbacks are used where the local mockups use downloaded Futura fonts.
-Space Grotesk is bundled with its OFL licence. No analytics or backend credentials.
-
-Generated from the local Textures mockups; edit the source project rather than docs. The Pages URL
-above is the intended address and is not a claim that deployment has completed.
+`docs/config.js` holds public values only (the Supabase anon key is public by design; row-level security protects
+the data). No service keys, passwords or commercial fonts are in this repo.
