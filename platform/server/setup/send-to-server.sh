@@ -18,7 +18,7 @@ rsync -az --delete --exclude node_modules --exclude '.env' -e "ssh -i $KEY -o St
   "$HERE/" "root@$HOST:/root/textures-server/"
 
 if [[ -n "${DOMAIN:-}" ]]; then
-  "${SSH[@]}" "DOMAIN='$DOMAIN' ADMIN_EMAIL='$ADMIN_EMAIL' ${SITE_ORIGINS:+SITE_ORIGINS='$SITE_ORIGINS'} bash /root/textures-server/setup/setup-ubuntu.sh"
+  "${SSH[@]}" "DOMAIN='$DOMAIN' ADMIN_EMAIL='$ADMIN_EMAIL' ${SITE_ORIGINS:+SITE_ORIGINS='$SITE_ORIGINS'} ${KEEP_PORT_8000:+KEEP_PORT_8000=1} bash /root/textures-server/setup/setup-ubuntu.sh"
 else
   "${SSH[@]}" "TRIAL=1 ADMIN_EMAIL='$ADMIN_EMAIL' bash /root/textures-server/setup/setup-ubuntu.sh"
 fi

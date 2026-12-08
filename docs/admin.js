@@ -1,137 +1,209 @@
+/* Textures staff editor. Everyone signs in with their own email; an admin gives each person a role:
+   editor (content), broadcaster (content + Go live) or admin (everything + roles). The database's row-level
+   security enforces this too, so the page only hides what someone couldn't do anyway. */
 (() => {
-  const {read,save,reset,esc,safeImage,date,toast,audioFile}=Textures;
-  let data=read(), selected, dirty=false;
-  const images=[['assets/dj-sundowner.jpeg','DJ photograph / Sundowner'],['assets/poster-mist.png','Existing Mist event poster'],['assets/poster-zahabu-sundowner.jpeg','Existing event poster / Zahabu Sundowner'],['assets/poster-sunday-service.jpeg','Existing Sunday Service poster'],['assets/farcaster.jpg','Farcaster release artwork'],['assets/still-water.jpg','Still Water release artwork'],['assets/dj-mist.jpg','DJ photograph / The Mist'],['assets/community.jpg','Community photograph'],['assets/gallery/room.jpg','Gallery photo / The room before doors'],['assets/gallery/duo.jpg','Gallery photo / Live electronics and clarinet'],['assets/gallery/booth.jpg','Gallery photo / Hands on the mixer'],['assets/gallery/crowd.jpg','Gallery photo / The floor'],['assets/gallery/daytime.jpg','Gallery photo / Afternoon session'],['assets/gallery/controller.jpg','Gallery photo / Building the set live'],['assets/gallery/outdoor.jpg','Gallery photo / Open-air booth'],['assets/gallery/mural.jpg','Gallery photo / Mural wall'],['assets/gallery/studio.jpg','Gallery photo / Studio rehearsal']];
-  function tab(){return ['shows','mixes','artists','gallery','station'].includes(location.hash.slice(1))?location.hash.slice(1):'shows';}
-  function current(){const records=data[tab()];return Array.isArray(records)?records.find(x=>x.id===selected):undefined;}
-  function field(label,name,value,type='text',extra=''){return `<label class="form-field">${label}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;}
-  function textarea(label,name,value,max=500){return `<label class="form-field">${label}<textarea name="${name}" maxlength="${max}">${esc(value)}</textarea></label>`;}
-  function art(value,what='poster'){return `<div class="artwork-control"><img id="art-preview" src="${esc(safeImage(value))}" alt="Current artwork preview"><div><label class="form-field">${what==='photo'?'Archive photo':'Archive artwork'}<select id="art-select">${images.map(([src,label])=>`<option value="${src}" ${value===src?'selected':''}>${label}</option>`).join('')}${value.startsWith('data:')?'<option value="custom" selected>Your uploaded image</option>':''}</select></label><label class="form-field">Or choose ${what==='photo'?'a photo':'a poster'}<input id="poster-upload" type="file" accept="image/jpeg,image/png,image/webp"><small>JPG, PNG or WebP · up to 2 MB. Stored in this browser only.</small></label></div></div>`;}
-  function render(){
-    const mode=tab();
-    document.querySelectorAll('[data-tab]').forEach(a=>a.toggleAttribute('aria-current',a.dataset.tab===mode));
-    // aria-current has an explicit token for assistive technologies.
-    document.querySelectorAll('[data-tab][aria-current]').forEach(a=>a.setAttribute('aria-current','page'));
-    document.getElementById('studio-title').textContent={shows:'The programme',mixes:'Back in rotation',artists:'The people',gallery:'The gallery',station:'The station'}[mode];
-    const holder=document.getElementById('studio-content');
-    if(mode==='station'){
-      holder.innerHTML=`<form id="content-form" class="editor-card station-card"><h2>Give the station its voice</h2>${field('Short introduction','tagline',data.station.tagline,'text','required maxlength="100"')}${textarea('About the collective','intro',data.station.intro,800)}${field('Weekly broadcast hours','hours',data.station.hours,'text','required maxlength="100"')}<label class="check-field"><input type="checkbox" name="live" ${data.station.live?'checked':''}><span>Preview the on-air appearance<small>This changes the label only. It does not start a broadcast.</small></span></label><div class="form-actions"><button class="button primary" type="submit">Save station details</button><a class="button" href="index.html" target="textures-preview">Preview website</a></div><p id="save-status" class="save-status" role="status"></p></form>`;
-    } else {
-      const records=data[mode];
-      if(!records.some(x=>x.id===selected))selected=records[0]?.id;
-      const item=current();
-      const list=`<div class="record-list">${records.map(x=>`<button class="record-button ${x.id===selected?'active':''}" data-record="${esc(x.id)}"><span>${mode==='artists'?esc(x.kind):x.date?date(x.date):'Undated'}</span><strong>${esc(mode==='artists'?x.name:mode==='gallery'?x.caption:x.title)}</strong><span>${esc(mode==='artists'?x.role:mode==='gallery'?x.place:x.artist)}</span><span class="state">${x.published?'Published':'Draft'}${x.featured?' · Featured':''}</span></button>`).join('')}<button class="button" id="new-record">${mode==='shows'?'Add a show':mode==='artists'?'Add an artist':mode==='gallery'?'Add a photo':'Add a mix'}</button></div>`;
-      holder.innerHTML=`<div class="editor-layout">${list}${item?editor(item,mode):'<div class="editor-card"><h2>A fresh programme</h2><p>Add a show, mix or artist to get started.</p></div>'}</div>`;
-      document.querySelectorAll('[data-record]').forEach(b=>b.onclick=()=>{if(!discard())return;selected=b.dataset.record;dirty=false;render();});
-      document.getElementById('new-record').onclick=()=>{if(!discard())return;newRecord(mode);};
+  const api = window.TexturesAPI;
+  const $ = id => document.getElementById(id);
+  const app = $('app');
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const img = v => { const s = String(v || ''); if (/^assets\/(gallery\/)?[\w.-]+$/i.test(s)) return s; try { return new URL(s).protocol === 'https:' ? s : ''; } catch { return ''; } };
+  const thumb = src => img(src) ? `<img class="mono-img thumb" src="${esc(img(src))}" alt="" loading="lazy">` : '<div class="mono-img thumb"></div>';
+  let toastTimer;
+  const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4000); };
+  const ROLES = {editor: 'Editor', broadcaster: 'Broadcaster', admin: 'Admin'};
+
+  // ---------------------------------------------------------------- fields per content type
+  const F = (key, label, type = 'text', opts = {}) => ({key, label, type, ...opts});
+  const KINDS = {
+    shows: {label: 'Shows', one: 'show', title: r => r.title, sub: r => `${r.date || 'no date'} · ${r.start || ''}–${r.end || ''} · ${r.artist || ''}`, pic: r => r.poster,
+      fields: [F('title', 'Title', 'text', {required: true}), F('artist', 'Artist / host'), F('date', 'Date', 'date', {required: true}), F('start', 'Starts', 'time'), F('end', 'Ends', 'time'),
+        F('tags', 'Tags (separate with /)'), F('description', 'Description', 'textarea', {wide: true}), F('poster', 'Poster', 'image', {wide: true}),
+        F('published', 'Published (visible on the site)', 'check'), F('featured', 'Featured (the big show at the top)', 'check')],
+      blank: () => ({date: '', start: '19:00', end: '22:00', published: false, featured: false})},
+    mixes: {label: 'Mixes', one: 'mix', title: r => r.title, sub: r => `${r.date || ''} · ${r.artist || ''}${r.audioUrl ? '' : ' · no audio yet'}`, pic: r => r.artwork,
+      fields: [F('title', 'Title', 'text', {required: true}), F('artist', 'Artist'), F('date', 'Date', 'date'), F('duration', 'Length (e.g. 1 hr 30 min)'), F('tags', 'Tags (separate with /)'),
+        F('artwork', 'Artwork', 'image', {wide: true}), F('audioUrl', 'Audio address (recordings fill this in automatically)', 'url', {wide: true}), F('published', 'Published', 'check')],
+      blank: () => ({published: false})},
+    artists: {label: 'Artists', one: 'artist', title: r => r.name, sub: r => [r.role, r.location].filter(Boolean).join(' · '), pic: r => r.photo,
+      fields: [F('name', 'Name', 'text', {required: true}), F('role', 'Role (e.g. DJ / Producer)'), F('kind', 'Type (Resident, Guest…)'), F('location', 'Location'), F('tags', 'Tags (separate with /)'),
+        F('website', 'Website', 'url'), F('bio', 'Bio', 'textarea', {wide: true}), F('photo', 'Photo', 'image', {wide: true}), F('published', 'Published', 'check')],
+      blank: () => ({published: false})},
+    gallery: {label: 'Gallery', one: 'photo', title: r => r.caption, sub: r => [r.place, r.date].filter(Boolean).join(' · '), pic: r => r.thumb || r.image,
+      fields: [F('caption', 'Caption', 'text', {required: true}), F('place', 'Place'), F('date', 'Date', 'date'), F('credit', 'Photo credit'), F('image', 'Photo', 'image', {wide: true, required: true}), F('published', 'Published', 'check')],
+      blank: () => ({published: false})},
+  };
+
+  // ---------------------------------------------------------------- state
+  let me = null;
+  let data = null;
+  let tab = 'shows';
+  let editing = null;   // {kind, record}
+
+  async function start() {
+    if (!api.session()) return authView();
+    try { me = await api.me(); } catch { me = null; }
+    if (!me) { await api.signOut(); return authView('Your session ended. Please sign in again.'); }
+    $('who').innerHTML = `<span>${esc(me.display_name || me.email)}${me.role ? ` · ${esc(ROLES[me.role])}` : ''}</span><button class="btn small" id="signout">Sign out</button>`;
+    $('signout').onclick = async () => { await api.signOut(); me = null; $('who').innerHTML = ''; authView(); };
+    if (!me.role) {
+      app.innerHTML = `<div class="auth"><h1>Almost there</h1><p>You’re signed in as <b>${esc(me.email)}</b>, but you don’t have access yet.</p>
+        <div class="msg">Ask a Textures admin to give you a role (editor, broadcaster or admin) in Staff. Then reload this page.</div></div>`;
+      return;
     }
-    wireForm();
+    await reload();
   }
-  function editor(item,mode){
-    if(mode==='artists')return artistEditor(item);
-    if(mode==='gallery')return galleryEditor(item);
-    const shows=mode==='shows';
-    return `<form id="content-form" class="editor-card"><h2>${shows?'Shape the next session':'A session to come back to'}</h2>${field(shows?'Show title':'Mix title','title',item.title,'text','required maxlength="100"')}${field('Artist / selector','artist',item.artist,'text','required maxlength="100"')}${shows?`<div class="form-row times">${field('Broadcast date','date',item.date,'date','required')}${field('Start · EAT','start',item.start,'time','required')}${field('End · EAT','end',item.end,'time','required')}</div>`:`<div class="form-row">${field('Session date','date',item.date,'date','required')}${field('Duration','duration',item.duration,'text','required maxlength="30"')}</div>`}${field('Sounds / genres','tags',item.tags,'text','maxlength="120"')}${shows?textarea('A few words about this session','description',item.description):''}${art(shows?item.poster:item.artwork)}${shows?`<label class="check-field"><input type="checkbox" name="featured" ${item.featured?'checked':''}><span>Feature this show on the homepage<small>Only one show is featured at a time.</small></span></label>`:`<div class="mix-audio-info"><p><strong>Local audio preview</strong><br>Attach an audio file to try this mix in the website player. It stays in this browser; this is not an online upload.</p><input id="mix-audio" type="file" accept="audio/*" aria-label="Attach local audio"><p id="audio-name" class="small muted">${esc(item.audioName||'No audio file attached')}</p></div>`}<div class="form-actions"><button class="button" type="submit" name="action" value="draft">Save as draft</button><button class="button primary" type="submit" name="action" value="publish">Save & publish</button><button class="button danger" type="button" id="delete-record">Remove</button></div><p id="save-status" class="save-status" role="status"></p></form>`;
+  async function reload() {
+    try { data = await api.load({drafts: true}); } catch (e) { app.innerHTML = `<p class="empty">Couldn’t load content: ${esc(e.message)}</p>`; return; }
+    draw();
   }
-  function galleryEditor(item){
-    return `<form id="content-form" class="editor-card"><h2>A moment from the room</h2>${field('Caption','caption',item.caption,'text','required maxlength="120"')}${field('Where','place',item.place,'text','maxlength="80"')}${field('Date','date',item.date,'date')}${field('Photo credit','credit',item.credit||'','text','maxlength="80" placeholder="Photographer’s name"')}${art(item.image,'photo')}<p class="field-note">Photos appear in the Gallery on every home page, in the order listed here. Use photos you have permission to share, and credit the photographer.</p><div class="form-actions gallery-order"><button class="button" type="button" id="move-up">Move up</button><button class="button" type="button" id="move-down">Move down</button></div><div class="form-actions"><button class="button" type="submit" name="action" value="draft">Save as draft</button><button class="button primary" type="submit" name="action" value="publish">Save & publish</button><button class="button danger" type="button" id="delete-record">Remove</button></div><p id="save-status" class="save-status" role="status"></p></form>`;
-  }
-  function artistEditor(item){
-    return `<form id="content-form" class="editor-card"><h2>A face behind the frequency</h2>${field('Artist name','name',item.name,'text','required maxlength="100"')}<p class="field-note">Use the same artist name in the programme to link their sessions.</p>${field('Role / introduction','role',item.role,'text','required maxlength="120"')}<div class="form-row">${field('Location','location',item.location,'text','maxlength="100"')}<label class="form-field">Profile type<select name="kind">${['DJ','Producer','Artist','Guest','Collective'].map(kind=>`<option ${item.kind===kind?'selected':''}>${kind}</option>`).join('')}</select></label></div>${field('Sounds / genres','tags',item.tags,'text','maxlength="120"')}${textarea('Biography','bio',item.bio,1600)}${field('Website (optional)','website',item.website,'url','placeholder="https://" maxlength="500"')}${art(item.photo)}<label class="check-field"><input type="checkbox" name="placeholder" ${item.placeholder?'checked':''}><span>Label this as an example profile<small>Keep this on until the collective confirms the artist and their content.</small></span></label><div class="form-actions"><button class="button" type="submit" name="action" value="draft">Save as draft</button><button class="button primary" type="submit" name="action" value="publish">Save & publish</button><button class="button danger" type="button" id="delete-record">Remove</button></div><p id="save-status" class="save-status" role="status"></p></form>`;
-  }
-  function discard(){if(!dirty)return true;if(!window.confirm('Leave without saving these changes?'))return false;data=read();dirty=false;return true;}
-  function status(message,error=false){const el=document.getElementById('save-status');if(el){el.textContent=message;el.classList.toggle('error',error);}toast(message);}
-  function newRecord(mode){
-    const when=new Date('2026-12-29T12:00:00+03:00');
-    const id=mode[0]+Date.now().toString(36);
-    const record={id,title:mode==='shows'?'A new Tuesday session':'A new recording',artist:'To be announced',date:when.toISOString().slice(0,10),tags:'',published:false};
-    if(mode==='shows')Object.assign(record,{start:'19:00',end:'22:00',description:'',poster:'assets/dj-sundowner.jpeg',featured:false});
-    else Object.assign(record,{duration:'1 hr',artwork:'assets/farcaster.jpg'});
-    if(mode==='gallery'){for(const key of Object.keys(record))delete record[key];Object.assign(record,{id,image:'assets/gallery/room.jpg',caption:'A new photograph',place:'',date:when.toISOString().slice(0,10),published:false});}
-    if(mode==='artists'){for(const key of Object.keys(record))delete record[key];Object.assign(record,{id,name:'New artist',role:'Selector',kind:'DJ',location:'',tags:'',bio:'',photo:'assets/farcaster.jpg',website:'',placeholder:true,published:false});}
-    data[mode].push(record);selected=id;dirty=true;render();
-  }
-  function wireForm(){
-    const form=document.getElementById('content-form');if(!form)return;
-    let image=current()?.[tab()==='shows'?'poster':tab()==='artists'?'photo':tab()==='gallery'?'image':'artwork'];
-    form.addEventListener('input',()=>{dirty=true;const el=document.getElementById('save-status');if(el)el.textContent='Unsaved changes';});
-    const choose=document.getElementById('art-select');
-    if(choose)choose.onchange=()=>{if(choose.value==='custom')return;image=choose.value;document.getElementById('art-preview').src=safeImage(image);dirty=true;};
-    const upload=document.getElementById('poster-upload');
-    if(upload)upload.onchange=async()=>{
-      const file=upload.files[0];if(!file)return;
-      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>2*1024*1024){upload.value='';status('Choose a JPG, PNG or WebP image smaller than 2 MB.',true);return;}
-      try{
-        const value=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-        image=value;document.getElementById('art-preview').src=safeImage(value);dirty=true;
-        if(!choose.querySelector('option[value=custom]'))choose.add(new Option('Your uploaded image','custom'));
-        choose.value='custom';status(tab()==='gallery'?'Photo selected. Save it to keep it.':'Poster selected. Save the show or mix to keep it.');
-      }catch{status('This image could not be read. Try another file.',true);}
-    };
-    // Gallery order: moves the saved photo (save edits first, so nothing unsaved is lost).
-    for(const [id,d] of [['move-up',-1],['move-down',1]]){const b=document.getElementById(id);if(b)b.onclick=()=>{
-      if(dirty){status('Save your changes before moving this photo.',true);return;}
-      const candidate=JSON.parse(JSON.stringify(data)),list=candidate.gallery,i=list.findIndex(x=>x.id===selected),j=i+d;
-      if(i<0||j<0||j>=list.length){status(d<0?'This photo is already first.':'This photo is already last.');return;}
-      [list[i],list[j]]=[list[j],list[i]];
-      if(!save(candidate)){status('Browser storage is unavailable. The order was not changed.',true);return;}
-      data=candidate;render();status(`Moved to position ${j+1} of ${list.length}. The gallery is updated.`);
-    };}
-    const del=document.getElementById('delete-record');if(del)del.onclick=()=>{
-      const item=current();if(!confirm(`Remove “${item.name||item.title||item.caption}” from this local prototype?`))return;
-      const candidate=JSON.parse(JSON.stringify(data));candidate[tab()]=candidate[tab()].filter(x=>x.id!==selected);
-      if(!save(candidate)){status('Browser storage is unavailable. The item was not removed.',true);return;}
-      data=candidate;selected=null;dirty=false;render();toast('Removed from this local prototype.');
-    };
-    form.onsubmit=async event=>{
-      event.preventDefault();if(!form.reportValidity())return;
-      const values=new FormData(form),candidate=JSON.parse(JSON.stringify(data));
-      if(tab()==='station'){
-        for(const name of ['tagline','intro','hours'])candidate.station[name]=values.get(name).trim();
-        if(!candidate.station.tagline||!candidate.station.hours){status('Add an introduction and broadcast hours before saving.',true);return;}
-        candidate.station.live=values.has('live');
-      }else if(tab()==='gallery'){
-        const item=candidate.gallery.find(x=>x.id===selected);
-        for(const name of ['caption','place','date','credit'])item[name]=String(values.get(name)||'').trim();
-        if(!item.caption){status('Add a caption before saving.',true);return;}
-        // A changed photo drops the archive thumbnail; the full image is used in the grid instead.
-        if(item.image!==image){item.image=image;delete item.thumb;}
-        item.published=event.submitter?.value==='publish';
-      }else if(tab()==='artists'){
-        const item=candidate.artists.find(x=>x.id===selected);
-        for(const name of ['name','role','location','tags','bio','website','kind'])item[name]=String(values.get(name)||'').trim();
-        if(!item.name||!item.role){status('Add the artist name and role before saving.',true);return;}
-        if(item.website&&!Textures.safeURL(item.website)){status('Use an http or https website address.',true);return;}
-        item.photo=image;item.placeholder=values.has('placeholder');item.published=event.submitter?.value==='publish';
-      }else{
-        const item=candidate[tab()].find(x=>x.id===selected);
-        for(const name of ['title','artist','date','tags'])item[name]=values.get(name).trim();
-        if(!item.title||!item.artist){status('Add a title and artist before saving.',true);return;}
-        if(tab()==='shows'){
-          if(values.get('end')<=values.get('start')){status('End time must be after start time for this same-day show.',true);return;}
-          Object.assign(item,{start:values.get('start'),end:values.get('end'),description:values.get('description').trim(),poster:image,featured:values.has('featured')});
-          if(item.featured)candidate.shows.forEach(s=>{if(s.id!==item.id)s.featured=false;});
-        }else{
-          item.duration=values.get('duration').trim();item.artwork=image;
-          const audio=document.getElementById('mix-audio').files[0];
-          if(audio){try{await audioFile(item.id,audio);item.audioName=audio.name;}catch{status('Audio could not be stored. Browser storage may be full.',true);return;}}
+
+  // ---------------------------------------------------------------- sign in / sign up
+  function authView(note = '', signup = false) {
+    app.innerHTML = `<div class="auth">
+      <h1>${signup ? 'Create account' : 'Staff sign in'}</h1>
+      <p>${signup ? 'Use your own email. An admin then gives you access.' : 'Sign in with the email you registered.'}</p>
+      ${note ? `<div class="msg">${esc(note)}</div>` : ''}
+      <form id="authform">
+        ${signup ? '<label class="field">Your name<input name="name" autocomplete="name" required maxlength="80"></label>' : ''}
+        <label class="field">Email<input name="email" type="email" autocomplete="email" required></label>
+        <label class="field">Password<input name="password" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}" required minlength="${signup ? 8 : 1}"></label>
+        <button class="btn primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      <p style="margin-top:18px"><button class="switch" id="switch">${signup ? 'Already have an account? Sign in' : 'New to Textures? Create an account'}</button></p></div>`;
+    $('switch').onclick = () => authView('', !signup);
+    $('authform').onsubmit = async e => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const btn = e.target.querySelector('button'); btn.disabled = true;
+      try {
+        if (signup) {
+          const r = await api.signUp(f.get('email').trim(), f.get('password'), f.get('name').trim());
+          if (r.confirm) return authView('Account created. Check your email for a confirmation link, then sign in here.');
+        } else {
+          await api.signIn(f.get('email').trim(), f.get('password'));
         }
-        item.published=event.submitter?.value==='publish';
-      }
-      if(!save(candidate)){status('Changes were not saved. Browser storage may be full; try a smaller poster.',true);return;}
-      data=candidate;dirty=false;render();status('Saved in this browser. The local website preview is updated.');
+        start();
+      } catch (err) { btn.disabled = false; authView(err.message, signup); }
     };
-    const audioInput=document.getElementById('mix-audio');if(audioInput)audioInput.onchange=()=>{dirty=true;document.getElementById('audio-name').textContent=audioInput.files[0]?.name||current().audioName||'No audio file attached';};
   }
-  let lastMode=tab();
-  window.addEventListener('hashchange',()=>{
-    if(!discard()){history.replaceState(null,'',`#${lastMode}`);return;}
-    lastMode=tab();selected=null;dirty=false;data=read();render();
-  });
-  window.addEventListener('beforeunload',event=>{if(dirty){event.preventDefault();event.returnValue='';}});
-  const resetDialog=document.getElementById('reset-dialog');
-  document.getElementById('reset-content').onclick=()=>resetDialog.showModal();
-  document.getElementById('cancel-reset').onclick=()=>resetDialog.close();
-  document.getElementById('confirm-reset').onclick=()=>{if(!reset()){toast('Browser storage is unavailable. Examples were not reset.');return;}data=read();selected=null;dirty=false;render();resetDialog.close();toast('Example content restored. Attached audio files were kept.');};
-  render();
+
+  // ---------------------------------------------------------------- main editor
+  function tabsFor() {
+    const t = [...Object.entries(KINDS).map(([k, v]) => [k, v.label]), ['station', 'Station']];
+    if (['broadcaster', 'admin'].includes(me.role)) t.push(['golive', 'Go live']);
+    t.push(['history', 'History']);
+    if (me.role === 'admin') t.push(['staff', 'Staff']);
+    return t;
+  }
+  function draw() {
+    app.innerHTML = `<nav class="tabs" role="tablist">${tabsFor().map(([k, l]) => `<button role="tab" data-tab="${k}" aria-selected="${k === tab}">${l}</button>`).join('')}</nav><div class="pane" id="pane"></div>`;
+    app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; editing = null; draw(); });
+    const pane = $('pane');
+    if (KINDS[tab]) return listView(pane, tab);
+    if (tab === 'station') return stationView(pane);
+    if (tab === 'golive') { pane.innerHTML = '<div id="golive"></div><p class="empty">BUTT still works as a backup: same server, its own settings.</p>'; return TexturesGoLive.mount($('golive')); }
+    if (tab === 'history') return historyView(pane);
+    if (tab === 'staff') return staffView(pane);
+  }
+
+  function listView(pane, kind) {
+    const K = KINDS[kind];
+    const list = data[kind] || [];
+    pane.innerHTML = `<div class="pane-head"><h2>${K.label}</h2><button class="btn primary" id="add">Add ${K.one}</button></div>
+      <div id="editor"></div>
+      ${list.length ? `<ul class="rows">${list.map(r => `<li>${thumb(K.pic(r))}<div><b>${esc(K.title(r) || 'Untitled')}${r.published ? '' : '<span class="badge draft">Draft</span>'}${r.featured ? '<span class="badge">Featured</span>' : ''}</b><small>${esc(K.sub(r))}</small></div>
+        <div class="acts"><button class="btn small" data-edit="${esc(r.id)}">Edit</button><button class="btn small" data-del="${esc(r.id)}">Delete</button></div></li>`).join('')}</ul>` : `<p class="empty">No ${K.label.toLowerCase()} yet.</p>`}`;
+    $('add').onclick = () => { editing = {kind, record: {...K.blank()}}; editorForm(kind); };
+    pane.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => { editing = {kind, record: {...list.find(r => r.id === b.dataset.edit)}}; editorForm(kind); });
+    pane.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const r = list.find(x => x.id === b.dataset.del);
+      if (!confirm(`Delete “${K.title(r) || 'this item'}”? This can’t be undone.`)) return;
+      try { await api.remove(kind, r.id); toast('Deleted.'); await reload(); } catch (e) { toast(e.message); }
+    });
+    if (editing?.kind === kind) editorForm(kind);
+  }
+
+  function editorForm(kind) {
+    const K = KINDS[kind];
+    const r = editing.record;
+    const box = $('editor');
+    const input = f => {
+      const v = r[f.key];
+      if (f.type === 'check') return `<label class="check ${f.wide ? 'wide' : ''}"><input type="checkbox" name="${f.key}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
+      if (f.type === 'textarea') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="4000">${esc(v)}</textarea></label>`;
+      if (f.type === 'image') return `<div class="field wide">${esc(f.label)}<div class="imgfield">${thumb(v)}<div><input name="${f.key}" value="${esc(v)}" placeholder="Upload, or paste an https:// image address" ${f.required ? 'required' : ''}>
+          <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>`;
+      return `<label class="field ${f.wide ? 'wide' : ''}">${esc(f.label)}<input name="${f.key}" type="${f.type}" value="${esc(v)}" ${f.required ? 'required' : ''} maxlength="${f.type === 'url' ? 600 : 200}"></label>`;
+    };
+    box.innerHTML = `<form class="edit" id="editform"><h3 class="wide" style="margin:0 0 12px;font:700 16px var(--head);text-transform:uppercase">${r.id ? 'Edit' : 'New'} ${K.one}</h3>
+      ${K.fields.map(input).join('')}
+      <div class="acts"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="cancel">Cancel</button></div></form>`;
+    box.scrollIntoView({behavior: 'smooth', block: 'start'});
+    $('cancel').onclick = () => { editing = null; box.innerHTML = ''; };
+    box.querySelectorAll('[data-upload]').forEach(el => el.onchange = async () => {
+      const file = el.files[0]; if (!file) return;
+      const field = box.querySelector(`input[name="${el.dataset.upload}"]`);
+      toast('Uploading…');
+      try { field.value = await api.uploadImage(file); field.closest('.imgfield').querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Remember to save.'); }
+      catch (e) { toast(e.message); }
+    });
+    $('editform').onsubmit = async e => {
+      e.preventDefault();
+      const f = new FormData(e.target);
+      const rec = {...r};
+      for (const fd of K.fields) rec[fd.key] = fd.type === 'check' ? f.get(fd.key) === 'on' : String(f.get(fd.key) ?? '').trim();
+      if (kind === 'gallery') rec.thumb = rec.thumb && r.image === rec.image ? rec.thumb : rec.image;
+      if (kind === 'shows' && rec.end && rec.start && rec.end <= rec.start) return toast('The show must end after it starts.');
+      if (!rec.id) rec.id = crypto.randomUUID();
+      const btn = e.target.querySelector('[type=submit]'); btn.disabled = true;
+      try {
+        // Only one featured show at a time (the database insists): unfeature the others first.
+        if (kind === 'shows' && rec.featured) for (const other of data.shows.filter(s => s.featured && s.id !== rec.id)) await api.save('shows', {...other, featured: false});
+        await api.save(kind, rec);
+        editing = null; toast('Saved.'); await reload();
+      } catch (err) { btn.disabled = false; toast(err.message); }
+    };
+  }
+
+  function stationView(pane) {
+    const s = data.station || {};
+    pane.innerHTML = `<div class="pane-head"><h2>Station</h2></div><form class="edit" id="stform">
+      <label class="field wide">Tagline<input name="tagline" value="${esc(s.tagline)}" maxlength="200"></label>
+      <label class="field wide">Broadcast hours<input name="hours" value="${esc(s.hours)}" maxlength="200" placeholder="Every Tuesday · 19:00–22:00 EAT"></label>
+      <label class="field wide">About the collective<textarea name="intro" maxlength="4000">${esc(s.intro)}</textarea></label>
+      <div class="acts"><button class="btn primary" type="submit">Save</button></div></form>`;
+    $('stform').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try { await api.saveStation({tagline: f.get('tagline').trim(), hours: f.get('hours').trim(), intro: f.get('intro').trim()}); toast('Saved.'); await reload(); } catch (err) { toast(err.message); }
+    };
+  }
+
+  async function historyView(pane) {
+    pane.innerHTML = '<div class="pane-head"><h2>Show history</h2></div><p class="empty">Loading…</p>';
+    let rows = [];
+    try { rows = await api.broadcasts(100); } catch (e) { pane.querySelector('.empty').textContent = e.message; return; }
+    const when = t => t ? new Date(t).toLocaleString('en-GB', {timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}) : '–';
+    const mins = r => r.ended_at ? `${Math.max(1, Math.round((new Date(r.ended_at) - new Date(r.started_at)) / 60000))} min` : 'on air';
+    pane.innerHTML = `<div class="pane-head"><h2>Show history</h2></div>${rows.length ? `<table class="hist"><thead><tr><th>Started</th><th>Show</th><th>From</th><th>Length</th><th>Peak</th><th>Average</th><th>Recording</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${esc(when(r.started_at))}</td><td>${esc(r.title || 'Untitled')}</td><td>${r.source === 'butt' ? 'BUTT' : 'Go live'}</td><td>${esc(mins(r))}</td><td>${esc(r.peak_listeners ?? 0)}</td><td>${esc(r.avg_listeners ?? 0)}</td>
+      <td>${r.mix_id ? 'Draft mix added' : r.recording_url ? 'Saved' : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No shows yet. Every broadcast, from Go live or BUTT, is listed here with its listener numbers.</p>'}`;
+  }
+
+  async function staffView(pane) {
+    pane.innerHTML = '<div class="pane-head"><h2>Staff</h2></div><p class="empty">Loading…</p>';
+    let people = [];
+    try { people = await api.staff(); } catch (e) { pane.querySelector('.empty').textContent = e.message; return; }
+    pane.innerHTML = `<div class="pane-head"><h2>Staff</h2></div>
+      <p class="empty" style="padding:0 0 12px">People create their own account at this page (“New to Textures? Create an account”). They appear here with no access until you choose a role.</p>
+      <ul class="rows">${people.map(p => `<li><div class="mono-img thumb" style="display:grid;place-items:center;filter:none;background:#000;color:#fff;font:700 20px var(--head)">${esc((p.display_name || p.email || '?').trim().charAt(0).toUpperCase())}</div>
+        <div><b>${esc(p.display_name || '(no name)')}</b><small>${esc(p.email || 'email shows after the 005 database update')}</small></div>
+        <div class="acts"><label class="field" style="margin:0"><span class="sr">Role</span><select data-role="${esc(p.id)}" ${p.id === me.id ? 'disabled title="You can’t change your own role"' : ''}>
+          <option value="">No access</option>${Object.entries(ROLES).map(([v, l]) => `<option value="${v}" ${p.role === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div></li>`).join('')}</ul>`;
+    pane.querySelectorAll('[data-role]').forEach(sel => sel.onchange = async () => {
+      try { await api.setRole(sel.dataset.role, sel.value || null); toast('Role updated.'); } catch (e) { toast(e.message); staffView(pane); }
+    });
+  }
+
+  api.onChange(what => { if (what === 'session' && !api.session()) authView(); });
+  start();
 })();

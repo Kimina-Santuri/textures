@@ -25,6 +25,9 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 
 echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
+# A brand-new server runs cloud-init and its own updates first; wait for them instead of failing on the apt lock.
+command -v cloud-init >/dev/null && cloud-init status --wait >/dev/null 2>&1 || true
+echo 'DPkg::Lock::Timeout "900";' > /etc/apt/apt.conf.d/90textures-wait-lock
 apt-get update -q
 # icecast2 asks questions during install; answer "no" and configure it from the template below.
 echo "icecast2 icecast2/icecast-setup boolean false" | debconf-set-selections
@@ -58,6 +61,8 @@ if [[ -n "$TRIAL" ]]; then
   STREAM_HOST="$PUBLIC_IP"; BIND="0.0.0.0"
 else
   STREAM_HOST="stream.$DOMAIN"; BIND="127.0.0.1"
+  # KEEP_PORT_8000=1: also keep plain BUTT/listener access on port 8000 (e.g. while DJs still use the trial settings).
+  if [[ -n "${KEEP_PORT_8000:-}" ]]; then BIND="0.0.0.0"; fi
 fi
 
 echo "== icecast"
@@ -77,7 +82,10 @@ if [[ ! -f /etc/textures/relay.env ]]; then
   sed -e "s#icecast://source:CHANGE_ME@#icecast://source:$SOURCE_PASSWORD@#" -e "s#^ALLOWED_ORIGINS=.*#ALLOWED_ORIGINS=$SITE_ORIGINS#" \
       "$HERE/relay/.env.example" > /etc/textures/relay.env
 fi
-if [[ -n "$DOMAIN" ]]; then sed -i "s#https://media.textures.example#https://media.$DOMAIN#" /etc/textures/relay.env; fi
+if [[ -n "$DOMAIN" ]]; then
+  sed -i "s#https://media.textures.example#https://media.$DOMAIN#" /etc/textures/relay.env
+  sed -i "s#^ALLOWED_ORIGINS=.*#ALLOWED_ORIGINS=$SITE_ORIGINS#" /etc/textures/relay.env   # also on later runs
+fi
 chown -R textures:textures /var/lib/textures && chown root:textures /etc/textures/relay.env && chmod 640 /etc/textures/relay.env
 cp "$HERE/setup/textures-relay.service" /etc/systemd/system/textures-relay.service
 systemctl daemon-reload && systemctl enable textures-relay && systemctl restart textures-relay
@@ -94,7 +102,7 @@ systemctl daemon-reload && systemctl enable textures-lite && systemctl restart t
 
 echo "== firewall and updates"
 ufw allow OpenSSH && ufw allow 80/tcp && ufw allow 443/tcp
-if [[ -n "$TRIAL" ]]; then ufw allow 8000/tcp; else ufw delete allow 8000/tcp >/dev/null 2>&1 || true; fi
+if [[ -n "$TRIAL" || -n "${KEEP_PORT_8000:-}" ]]; then ufw allow 8000/tcp; else ufw delete allow 8000/tcp >/dev/null 2>&1 || true; fi
 ufw --force enable
 dpkg-reconfigure -f noninteractive unattended-upgrades
 

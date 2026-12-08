@@ -177,6 +177,45 @@
       if (mode === 'supabase' && session?.access_token) { try { await call('/auth/v1/logout', {method: 'POST'}); } catch { /* already signed out */ } }
       remember(null);
     },
+    // Staff sign-up with their own email. The new account has no role until an admin grants one.
+    // Returns {session} when Supabase signs them straight in, or {confirm: true} when it emails a link first.
+    async signUp(email, password, name = '') {
+      if (mode === 'local') { remember({local: true, user: {email}, access_token: 'local-dev'}); return {session}; }
+      const r = await fetch(`${cfg.supabaseUrl}/auth/v1/signup`, {method: 'POST', headers: {apikey: cfg.supabaseAnonKey, 'Content-Type': 'application/json'}, body: JSON.stringify({email, password, data: {display_name: name}})});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.msg || j.error_description || j.message || 'Sign-up failed.');
+      if (j.access_token) { remember(j); return {session}; }
+      return {confirm: true};
+    },
+    // The signed-in person's profile: {id, email, display_name, role}. role null = no access yet.
+    async me() {
+      if (mode === 'local') return session ? {id: 'local', email: session.user?.email || '', display_name: 'Local', role: 'admin'} : null;
+      if (!session?.user?.id) return null;
+      const rows = await call(`/rest/v1/profiles?select=*&id=eq.${session.user.id}`);
+      const p = rows[0] || null;
+      return p && {...p, email: p.email || session.user.email || ''};
+    },
+    // Admins: everyone who has signed up, and changing their role (null, 'editor', 'broadcaster', 'admin').
+    async staff() {
+      if (mode === 'local') return [];
+      return call('/rest/v1/profiles?select=*&order=created_at.asc');
+    },
+    async setRole(id, role) {
+      if (mode === 'local') return;
+      await call(`/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, {method: 'PATCH', body: {role: role || null}, headers: {Prefer: 'return=minimal'}});
+    },
+    // Staff: upload a poster or photo to the public images bucket; returns its public address.
+    async uploadImage(file) {
+      if (!/^image\/(jpeg|png|webp)$/.test(file?.type || '')) throw new Error('Use a JPEG, PNG or WebP image.');
+      if (file.size > 4 * 1024 * 1024) throw new Error('Images must be under 4 MB.');
+      if (mode === 'local') return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      const ext = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}[file.type];
+      const name = `${new Date().toISOString().slice(0, 10)}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+      const r = await fetch(`${cfg.supabaseUrl}/storage/v1/object/images/${name}`, {method: 'POST', headers: {apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': file.type, 'x-upsert': 'false'}, body: file});
+      if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'Only staff can upload images.' : 'Upload failed.');
+      return `${cfg.supabaseUrl}/storage/v1/object/public/images/${name}`;
+    },
     session: () => session,
     accessToken: () => session?.access_token || '',
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

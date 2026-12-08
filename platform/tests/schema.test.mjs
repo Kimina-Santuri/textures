@@ -14,6 +14,7 @@ const {PGlite} = await import(require.resolve('@electric-sql/pglite'));
 const sql = fs.readFileSync(path.join(here, '../supabase/migrations/001_textures_init.sql'), 'utf8');
 const sql2 = fs.readFileSync(path.join(here, '../supabase/migrations/002_listener_stats.sql'), 'utf8');
 const sql3 = fs.readFileSync(path.join(here, '../supabase/migrations/003_hardening.sql'), 'utf8');
+const sql5 = fs.readFileSync(path.join(here, '../supabase/migrations/005_profile_email.sql'), 'utf8');
 let passed = 0;
 const ok = async (name, fn) => { await fn(); passed++; console.log(`ok ${name}`); };
 
@@ -33,6 +34,7 @@ await ok('the setup file runs cleanly', () => db.exec(sql));
 await ok('…and can be run again (safe to re-run)', () => db.exec(sql));
 await ok('002 (listener numbers) runs, twice', async () => { await db.exec(sql2); await db.exec(sql2); });
 await ok('003 (hardening) runs, twice', async () => { await db.exec(sql3); await db.exec(sql3); });
+await ok('005 (profile email) runs, twice', async () => { await db.exec(sql5); await db.exec(sql5); });
 // Table privileges come from 004 (as on a real new Supabase project); only the stand-ins are granted here.
 await db.exec(fs.readFileSync(path.join(here, '../supabase/migrations/004_grants.sql'), 'utf8'));
 await db.exec(`grant usage on schema auth, storage to anon, authenticated, service_role;
@@ -103,6 +105,13 @@ await ok('broadcasts keep listener numbers and the source; bad values are refuse
   assert.equal((await db.query(`select source from public.broadcasts where title = 'Test'`)).rows[0].source, 'browser');
   await assert.rejects(db.query(`insert into public.broadcasts (source) values ('radio')`));
   await assert.rejects(db.query(`insert into public.broadcasts (peak_listeners) values (-1)`));
+});
+await ok('profiles carry the sign-in email; people can\'t change it or their role', async () => {
+  assert.equal((await db.query(`select email from public.profiles where id = '${ids.editor}'`)).rows[0].email, 'editor@example.org');
+  await as('editor', async () => {
+    await db.query(`update public.profiles set display_name = 'Ed' where id = '${ids.editor}'`);
+    await assert.rejects(db.query(`update public.profiles set email = 'boss@example.org' where id = '${ids.editor}'`), /can't be changed|can''t/);
+  });
 });
 console.log(`Passed ${passed} database checks.`);
 await db.close();

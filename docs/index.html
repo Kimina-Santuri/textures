@@ -1,60 +1,48 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111313">
-  <meta name="description" content="Local design studies for Textures, an independent Tuesday radio concept.">
-  <title>Textures — Tuesday radio</title>
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="extra.css">
-  <link rel="stylesheet" href="explorations.css">
-  <link rel="stylesheet" href="new-directions.css">
-  <link rel="stylesheet" href="album-direction.css">
-  <link rel="stylesheet" href="typography.css">
-  <link rel="stylesheet" href="player-layouts.css">
-  <link rel="stylesheet" href="listening-room.css">
-  <link rel="stylesheet" href="refinements.css">
-  <link rel="stylesheet" href="gallery.css">
-  <meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Textures · Live radio from Nairobi</title>
+<meta name="description" content="Textures: electronic music, experimental practice, live performance and beats. Live radio every Tuesday from Nairobi.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#000000">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='black'/%3E%3Cpath d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' fill='none' stroke='white' stroke-width='2.2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css">
 </head>
-<body data-look="night">
-  <a class="skip" href="#main">Skip to content</a>
-  <div class="study-bar">
-    <span class="study-label">TEXTURES <span>/ design preview</span></span>
-    <nav aria-label="Design direction" class="look-nav">
-      <a href="?look=night" data-look-link="night">Night radio</a>
-      <a href="?look=print" data-look-link="print">Poster club</a>
-      
-      <a href="?look=field" data-look-link="field">Field notes</a>
-      <a href="?look=signal" data-look-link="signal">Local signal</a>
-      <a href="?look=ground" data-look-link="ground">Red earth</a>
-      
-      
-      
-    </nav>
-    <nav class="view-nav" aria-label="Page preview"><a href="index.html" data-view="home">Home</a><a href="live.html" data-view="live">Live room</a><a href="artists.html" data-view="artists">Artists</a></nav>
-    <a class="cms-link" href="admin.html">Demo editor</a>
-  </div>
-  <div id="site"></div>
-  <dialog id="player-dialog" class="player-dialog" aria-labelledby="player-title">
-    <form method="dialog"><button class="close-dialog" aria-label="Close player">×</button></form>
-    <p class="eyebrow">Listening room / local preview</p>
-    <h2 id="player-title">The player</h2>
-    <p id="player-description"></p>
-    <audio id="audio-player" controls preload="none"></audio>
-    <div id="audio-empty"><p>No recording is attached to this mockup. You can choose an audio file from your computer to try the player.</p><label class="button file-button">Choose local audio<input id="audio-file" type="file" accept="audio/*"></label></div>
-    <p class="small muted" id="audio-detail">Nothing plays automatically. Files stay on this computer.</p>
-  </dialog>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="shared.js"></script>
-  <script src="designs.js"></script>
-  <script src="live.js"></script>
-  <script src="artists.js"></script>
-  <script src="directions.js"></script>
-  <script src="new-directions.js"></script>
-  <script src="listening-room.js"></script>
-  <script src="gallery.js"></script>
-  <script src="site.js"></script>
+<body>
+<div class="livebar" role="region" aria-label="Live radio">
+  <button class="play" id="play" type="button" aria-label="Play the live stream">
+    <svg id="playicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
+  </button>
+  <span class="onair" id="onair"><i></i><span id="onairtext">Off air</span></span>
+  <span class="nowplaying" id="nowplaying">Back on Tuesday at 19:00 EAT</span>
+  <span class="listeners" id="listeners"></span>
+  <label class="saver" title="64 kbps: half the mobile data"><input type="checkbox" id="saver"><span>Data saver</span></label>
+</div>
+
+<header class="top">
+  <a class="wordmark" href="./">textures<sup>*</sup></a>
+  <nav aria-label="Sections">
+    <a href="#schedule">Schedule</a><a href="#mixes">Mixes</a><a href="#artists">Artists</a><a href="#gallery">Gallery</a><a href="#about">About</a>
+  </nav>
+</header>
+<div class="tagline"><span id="tagline">Electronic music. Experimental practice. Live performance. Beats.</span><span id="hours">Every Tuesday · 19:00–22:00 EAT</span></div>
+
+<main id="main">
+  <section class="block" id="featured" aria-label="Next show"></section>
+  <section class="block" id="schedule"><h2>Schedule <small>EAT</small></h2><div id="schedule-list"></div></section>
+  <section class="block" id="mixes"><h2>Recent mixes</h2><div id="mix-list"></div></section>
+  <section class="block" id="artists"><h2>Artists</h2><div id="artist-list"></div></section>
+  <section class="block gallery" id="gallery"><h2>Gallery</h2><div id="gallery-list"></div></section>
+  <section class="block" id="about"><h2>About</h2><div class="about"><p id="intro"></p><div class="facts" id="facts"></div></div></section>
+</main>
+<footer class="foot"><span>© Textures, Nairobi</span><a href="admin.html">Staff</a></footer>
+
+<dialog class="viewer" id="viewer"><img id="viewer-img" alt=""><p><span id="viewer-cap"></span><button type="button" id="viewer-close">Close</button></p></dialog>
+
+<script src="config.js"></script>
+<script src="textures-api.js"></script>
+<script src="site.js"></script>
 </body>
 </html>
