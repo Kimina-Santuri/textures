@@ -99,7 +99,10 @@
     const lite = cfg.liteUrl || main.replace(/\/live$/, '/lite');
     return `${saver.checked && lite ? lite : main}?t=${Date.now()}`;   // fresh connection: start at "now"
   };
-  const icon = on => { $('playicon').innerHTML = on ? PAUSE : PLAY; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play the live stream'); };
+  const icon = on => {
+    $('playicon').innerHTML = on ? PAUSE : PLAY; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play the live stream');
+    if ($('heroplay')) { $('heroicon').innerHTML = on ? PAUSE : PLAY; $('herotext').textContent = on ? 'Pause' : 'Listen live'; $('heroplay').classList.toggle('playing', on); }
+  };
   function stop() { audio.pause(); audio.removeAttribute('src'); audio.load(); icon(false); paintBar(); }
   function playLive() {
     if (!cfg.streamUrl) return;
@@ -115,6 +118,7 @@
     paintBar();
   }
   $('play').addEventListener('click', () => { if (!audio.paused) stop(); else if (mode !== 'live' && mixes.get(mode)) playMix(mixes.get(mode)); else playLive(); });
+  if ($('heroplay')) $('heroplay').addEventListener('click', () => $('play').click());
   saver.addEventListener('change', () => {
     localStorage.setItem('textures-saver', saver.checked ? '1' : '0');
     if (!audio.paused && mode === 'live') playLive();
@@ -139,6 +143,7 @@
     else if (status.live) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b>${status.dj && !String(status.dj).includes('@') ? ` · ${esc(status.dj)}` : ''}`;
     else $('nowplaying').textContent = 'Back on Tuesday at 19:00 EAT';
     $('listeners').textContent = status.live && status.listeners ? `${status.listeners} listening` : '';
+    if ($('heronote')) $('heronote').textContent = status.live ? `● Live now${status.listeners ? ` · ${status.listeners} listening` : ''}` : 'Off air · standby loop';
     // Off air you can still press play: the stream plays the standby loop, and the show starts on its own.
     $('play').disabled = !cfg.streamUrl && !playingMix;
   }
@@ -147,60 +152,6 @@
     paintBar();
   }
 
-  // ---------------------------------------------------------------- hero strips
-  // Photos in assets/bg/. Only the visible strips load at first; each later photo loads just before it's shown.
-  // Data saver, the phone's own data-saving mode, or reduced motion: the strips stay still (no extra downloads).
-  (function strips() {
-    const box = $('strips');
-    const TOTAL = 17;
-    const order = Array.from({length: TOTAL}, (_, i) => i + 1).sort(() => Math.random() - .5);
-    const src = n => `assets/bg/bg-${String(n).padStart(2, '0')}.jpg`;
-    const count = () => (innerWidth < 640 ? 3 : innerWidth < 1100 ? 5 : 7);
-    const widths = [1, .6, 1.4, .8, 1.2, .7, 1.1];
-    let next = 0;
-    const take = () => order[next++ % TOTAL];
-    const still = () => saver.checked || navigator.connection?.saveData || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    function build() {
-      box.innerHTML = '';
-      next = 0;
-      for (let i = 0; i < count(); i++) {
-        const s = document.createElement('div');
-        s.className = 'strip';
-        s.style.setProperty('--grow', widths[i % widths.length]);
-        s.dataset.base = widths[i % widths.length];
-        const im = new Image();
-        im.alt = ''; im.decoding = 'async'; im.src = src(take());
-        s.append(im);
-        box.append(s);
-      }
-    }
-    let last = -1;
-    async function pulse() {
-      if (document.hidden || still()) return;
-      const all = [...box.children];
-      if (!all.length) return;
-      let i; do { i = Math.floor(Math.random() * all.length); } while (all.length > 1 && i === last);
-      last = i;
-      const s = all[i];
-      const n = take();
-      const pre = new Image(); pre.src = src(n);              // load the next photo while the strip stretches
-      s.classList.remove('back'); s.classList.add('stretch');
-      s.style.setProperty('--grow', Number(s.dataset.base) * 3.2);
-      await new Promise(r => setTimeout(r, 1300));
-      try { await pre.decode(); } catch {}
-      const old = s.querySelector('img');
-      const im = new Image(); im.alt = ''; im.src = pre.src; im.className = 'out';
-      s.append(im);
-      requestAnimationFrame(() => { im.classList.remove('out'); old.classList.add('out'); });
-      setTimeout(() => old.remove(), 600);
-      s.classList.remove('stretch'); s.classList.add('back');
-      s.style.setProperty('--grow', s.dataset.base);
-    }
-    build();
-    let n = count();
-    addEventListener('resize', () => { if (count() !== n) { n = count(); build(); } });
-    setInterval(pulse, 2600);
-  })();
 
   render();
   poll();
