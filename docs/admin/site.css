@@ -115,3 +115,5 @@ dialog.viewer button { background: none; border: 1px solid #fff; color: #fff; cu
 @media (prefers-reduced-motion: reduce) { .strip, .strip.back, .strip img { transition: none; } }
 /* 2026-12-08: shows, mixes, artists and gallery are off the home page for now: the header fills the screen. */
 .hero { min-height: calc(100svh - var(--bar)); }
+a.nowplaying { text-decoration: none; }
+a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline; }

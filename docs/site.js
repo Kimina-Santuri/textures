@@ -121,12 +121,22 @@
   });
   audio.addEventListener('ended', () => { icon(false); paintBar(); });
 
+  // "TEXTURES · 8 DEC · Show title" (same as the radio server); never shows a sign-in email.
+  const showDate = when => new Date(when || Date.now()).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi'}).toUpperCase();
+  function stationTitle(title, when) {
+    const t0 = String(title || '').trim();
+    if (/^TEXTURES · /.test(t0)) return t0;
+    const date = showDate(when);
+    let t = t0.replace(/^textures\b[\s·:|–-]*/i, '').trim();
+    if (t.toUpperCase() === date) t = '';
+    return ['TEXTURES', date, t].filter(Boolean).join(' · ');
+  }
   function paintBar() {
     const playingMix = mode !== 'live' && !audio.paused ? mixes.get(mode) : null;
     $('onair').classList.toggle('live', !!status.live);
     $('onairtext').textContent = status.live ? 'Live now' : 'Off air';
     if (playingMix) $('nowplaying').innerHTML = `<b>Mix</b> · ${esc(playingMix.title)} · ${esc(playingMix.artist)}`;
-    else if (status.live) $('nowplaying').innerHTML = `<b>${esc(status.title || 'Live from Textures')}</b>${status.dj ? ` · ${esc(status.dj)}` : ''}`;
+    else if (status.live) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b>${status.dj && !String(status.dj).includes('@') ? ` · ${esc(status.dj)}` : ''}`;
     else $('nowplaying').textContent = 'Back on Tuesday at 19:00 EAT';
     $('listeners').textContent = status.live && status.listeners ? `${status.listeners} listening` : '';
     // Off air you can still press play: the stream plays the standby loop, and the show starts on its own.
