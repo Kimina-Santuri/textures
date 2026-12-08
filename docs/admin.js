@@ -6,7 +6,9 @@
   const $ = id => document.getElementById(id);
   const app = $('app');
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
-  const img = v => { const s = String(v || ''); if (/^assets\/(gallery\/)?[\w.-]+$/i.test(s)) return s; try { return new URL(s).protocol === 'https:' ? s : ''; } catch { return ''; } };
+  // Example images live with the public site; on textures.co.ke/admin they load from there (config assetBase).
+  const assetBase = (api.config || {}).assetBase || '';
+  const img = v => { const s = String(v || ''); if (/^assets\/(gallery\/)?[\w.-]+$/i.test(s)) return assetBase + s; try { return new URL(s).protocol === 'https:' ? s : ''; } catch { return ''; } };
   const thumb = src => img(src) ? `<img class="mono-img thumb" src="${esc(img(src))}" alt="" loading="lazy">` : '<div class="mono-img thumb"></div>';
   let toastTimer;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4000); };

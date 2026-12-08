@@ -71,4 +71,17 @@ for p in sorted(PUBLIC.rglob('*')):
         digest.update(str(p.relative_to(PUBLIC)).encode())
         digest.update(p.read_bytes())
 (PUBLIC / 'build.json').write_text(json.dumps({'build': digest.hexdigest(), 'preview': 'Textures'}, indent=2) + '\n')
-print('Built docs/ (site) and docs/preview/ (five designs).')
+# The staff editor also goes on the domain, at textures.co.ke/admin/ (holding-site/admin/, published with the
+# holding page from Kimina-Santuri/textures-site). Same files; example images load from the GitHub site.
+ADMIN = PROJECT / 'holding-site' / 'admin'
+if ADMIN.exists():
+    shutil.rmtree(ADMIN)
+(ADMIN / 'fonts').mkdir(parents=True)
+shutil.copy2(SITE / 'fonts' / 'SpaceGrotesk-Bold.ttf', ADMIN / 'fonts' / 'SpaceGrotesk-Bold.ttf')
+for name in ('site.css', 'admin.css', 'admin.js'):
+    shutil.copy2(SITE / name, ADMIN / name)
+for name in ('textures-api.js', 'go-live.js'):
+    shutil.copy2(WEB / name, ADMIN / name)
+(ADMIN / 'index.html').write_text((SITE / 'admin.html').read_text().replace('<a class="wordmark" href="./">', '<a class="wordmark" href="/">'))
+(ADMIN / 'config.js').write_text((SITE / 'config.js').read_text().replace("  timezone:", "  assetBase: 'https://kimina-santuri.github.io/textures/',\n  timezone:", 1))
+print('Built docs/ (site), docs/preview/ (five designs) and holding-site/admin/ (editor on the domain).')
