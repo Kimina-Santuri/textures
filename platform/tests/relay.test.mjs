@@ -56,7 +56,8 @@ try {
   const started = await a.live;
   ok('the broadcaster is told they are live', !!started.since);
   const status = await (await fetch(`${base}/status`)).json();
-  ok('status reports live with the title', status.live === true && status.title === 'Test session');
+  const today = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi'}).toUpperCase();
+  ok('status reports live as TEXTURES · date · title', status.live === true && status.title === `TEXTURES · ${today} · Test session`);
 
   const b = connect('test-token');
   const bClose = await b.closed;

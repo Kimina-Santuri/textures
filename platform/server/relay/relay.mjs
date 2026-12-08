@@ -69,7 +69,7 @@ async function identify(token) {
   const user = await u.json();
   const p = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role,display_name&id=eq.${user.id}`, {headers: serviceHeaders()});
   const profile = p.ok ? (await p.json())[0] : null;
-  return {id: user.id, email: user.email, name: profile?.display_name || user.email, role: profile?.role || null};
+  return {id: user.id, email: user.email, name: profile?.display_name || '', role: profile?.role || null};
 }
 const mayBroadcast = who => who && ['broadcaster', 'admin'].includes(who.role);
 
@@ -111,10 +111,18 @@ function startEncoder(recordPath, title) {
   return ff;
 }
 
-// Now-playing text ("Show title · DJ") through Icecast's metadata command, with the source login from ICECAST_URL.
+// Now-playing name: "TEXTURES · 8 DEC · Show title" (user's choice, 2026-12-08). Never shows a sign-in email.
+// A title that already starts with "Textures" or is just the date isn't repeated.
+const showDate = when => new Date(when || Date.now()).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi'}).toUpperCase();
+const stationTitle = (title, when) => {
+  const date = showDate(when);
+  let t = String(title || '').trim().replace(/^textures\b[\s·:|–-]*/i, '').trim();
+  if (t.toUpperCase() === date) t = '';
+  return ['TEXTURES', date, t].filter(Boolean).join(' · ');
+};
+// Sent through Icecast's metadata command, with the source login from ICECAST_URL.
 // The mount only exists once ffmpeg has connected, so it retries for a few seconds.
-const nowPlayingText = (title, name) =>
-  [title, name].map(s => String(s || '').trim()).filter(Boolean).join(' · ') || 'Live on Textures';
+const nowPlayingText = (title, when) => stationTitle(title, when);
 async function icecastMetadata(mount, text) {
   if (OUTPUT_FILE || !ICECAST_URL) return false;
   try {
@@ -200,7 +208,7 @@ function refresh() {
   const count = live ? Math.max(0, (live.listeners || 0) - (lite ? 1 : 0) + (lite?.listeners || 0)) : 0;
   const show = current || external;
   snapshot = show
-    ? {live: true, source: current ? 'browser' : 'butt', since: new Date(show.since).toISOString(), title: show.title || '', dj: current?.user.name || '', listeners: count}
+    ? {live: true, source: current ? 'browser' : 'butt', since: new Date(show.since).toISOString(), title: stationTitle(show.title, show.since), dj: current?.user.name || '', listeners: count}
     : {live: false, source: null, since: null, title: '', dj: '', listeners: 0};
   etag = `"${crypto.createHash('sha1').update(JSON.stringify(snapshot)).digest('base64url').slice(0, 16)}"`;
   return {live, lite, count};
@@ -298,7 +306,7 @@ wss.on('connection', async (ws, req, token, url) => {
   const mine = current;
   refresh();
   log(`broadcast started by ${who.email}${title ? ` — ${title}` : ''}`);
-  setNowPlaying(nowPlayingText(title, who.name), mine);
+  setNowPlaying(nowPlayingText(title), mine);
   mine.ffmpeg.on('close', code => { if (current === mine) { log(`encoder stopped (${code})`); finish('encoder'); } });
   db('station?id=eq.1', {method: 'PATCH', body: {live: true}, prefer: 'return=minimal'}).catch(e => log(e.message));
   db('broadcasts', {method: 'POST', prefer: 'return=representation', body: [{started_by: who.id, title, source: 'browser'}]}).then(r => { mine.broadcastId = r?.[0]?.id || null; }).catch(e => log(e.message));
