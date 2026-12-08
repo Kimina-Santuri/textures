@@ -56,13 +56,18 @@ const average = st => (st.n ? Math.round(st.sum / st.n) : 0);
 
 // ---------------------------------------------------------------------------
 // Who is this? Supabase checks the access token; the profile says whether they may broadcast.
+// Works with either Supabase key type: the legacy service_role JWT (eyJ…, also sent as Bearer) or the newer
+// secret key (sb_secret_…, sent only as apikey; Supabase's gateway turns it into service access itself).
+const serviceHeaders = () => SUPABASE_SERVICE_KEY.startsWith('eyJ')
+  ? {apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`}
+  : {apikey: SUPABASE_SERVICE_KEY};
 async function identify(token) {
   if (!token) return null;
   if (dev) return token === DEV_TOKEN ? {id: 'local-dev', email: 'local@dev', name: 'Local DJ', role: 'admin'} : null;
   const u = await fetch(`${SUPABASE_URL}/auth/v1/user`, {headers: {apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${token}`}});
   if (!u.ok) return null;
   const user = await u.json();
-  const p = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role,display_name&id=eq.${user.id}`, {headers: {apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`}});
+  const p = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=role,display_name&id=eq.${user.id}`, {headers: serviceHeaders()});
   const profile = p.ok ? (await p.json())[0] : null;
   return {id: user.id, email: user.email, name: profile?.display_name || user.email, role: profile?.role || null};
 }
@@ -72,7 +77,7 @@ async function db(pathAndQuery, {method = 'GET', body, prefer} = {}) {
   if (dev) return null;
   const r = await fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
     method,
-    headers: {apikey: SUPABASE_SERVICE_KEY, Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`, 'Content-Type': 'application/json', ...(prefer ? {Prefer: prefer} : {})},
+    headers: {...serviceHeaders(), 'Content-Type': 'application/json', ...(prefer ? {Prefer: prefer} : {})},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!r.ok) throw new Error(`Supabase ${method} ${pathAndQuery}: ${r.status} ${await r.text()}`);
