@@ -142,9 +142,10 @@
     if (playingMix) $('nowplaying').innerHTML = `<b>Mix</b> · ${esc(playingMix.title)} · ${esc(playingMix.artist)}`;
     else if (status.live && status.reconnecting) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b> · back in a moment`;
     else if (status.live) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b>${status.dj && !String(status.dj).includes('@') ? ` · ${esc(status.dj)}` : ''}`;
+    else if (status.offair) $('nowplaying').innerHTML = `<b>Off air</b> · ${esc([status.offair.title, status.offair.artist].filter(Boolean).join(' · '))}`;
     else $('nowplaying').textContent = 'Back on Tuesday at 19:00 EAT';
     $('listeners').textContent = status.live && status.listeners ? `${status.listeners} listening` : '';
-    if ($('heronote')) $('heronote').textContent = status.live ? `● Live now${status.listeners ? ` · ${status.listeners} listening` : ''}` : 'Off air · standby loop';
+    if ($('heronote')) $('heronote').textContent = status.live ? `● Live now${status.listeners ? ` · ${status.listeners} listening` : ''}` : status.offair ? `Off air · ${[status.offair.title, status.offair.artist].filter(Boolean).join(' · ')}` : 'Off air · standby loop';
     // Off air you can still press play: the stream plays the standby loop, and the show starts on its own.
     $('play').disabled = !cfg.streamUrl && !playingMix;
   }

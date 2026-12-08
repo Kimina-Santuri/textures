@@ -14,7 +14,7 @@
    The data shape is the one the mockups already use, so any design plugs in unchanged:
      station {tagline, intro, hours, live}
      shows   {id, title, artist, date, start, end, tags, description, poster, published, featured}
-     mixes   {id, title, artist, date, duration, tags, artwork, audioUrl, published}
+     mixes   {id, title, artist, date, duration, tags, artwork, audioUrl, published, kind ('mix'|'track'), artistIds, description}
      artists {id, name, role, kind, location, tags, bio, photo, website, placeholder, published}
      gallery {id, image, thumb, caption, place, date, credit, published}
 
@@ -34,13 +34,13 @@
   // --- Mapping between the design shape and database columns (Postgres reserves "end", etc.). ---
   const toRow = {
     shows: r => ({id: r.id, title: r.title, artist: r.artist, show_date: r.date, start_time: r.start, end_time: r.end, tags: r.tags || '', description: r.description || '', poster: r.poster || '', published: !!r.published, featured: !!r.featured, position: r.position ?? 0}),
-    mixes: r => ({id: r.id, title: r.title, artist: r.artist, mix_date: r.date, duration: r.duration || '', tags: r.tags || '', artwork: r.artwork || '', audio_url: r.audioUrl || '', published: !!r.published, position: r.position ?? 0}),
+    mixes: r => ({id: r.id, title: r.title, artist: r.artist, mix_date: r.date, duration: r.duration || '', tags: r.tags || '', artwork: r.artwork || '', audio_url: r.audioUrl || '', published: !!r.published, position: r.position ?? 0, kind: r.kind === 'track' ? 'track' : 'mix', artist_ids: Array.isArray(r.artistIds) ? r.artistIds : [], description: r.description || ''}),
     artists: r => ({id: r.id, name: r.name, role: r.role || '', kind: r.kind || '', location: r.location || '', tags: r.tags || '', bio: r.bio || '', photo: r.photo || '', website: r.website || '', placeholder: !!r.placeholder, published: !!r.published, position: r.position ?? 0}),
     gallery: r => ({id: r.id, image: r.image, thumb: r.thumb || '', caption: r.caption, place: r.place || '', photo_date: r.date || null, credit: r.credit || '', published: !!r.published, position: r.position ?? 0}),
   };
   const fromRow = {
     shows: r => ({id: r.id, title: r.title, artist: r.artist, date: r.show_date, start: (r.start_time || '').slice(0, 5), end: (r.end_time || '').slice(0, 5), tags: r.tags, description: r.description, poster: r.poster, published: r.published, featured: r.featured, position: r.position}),
-    mixes: r => ({id: r.id, title: r.title, artist: r.artist, date: r.mix_date, duration: r.duration, tags: r.tags, artwork: r.artwork, audioUrl: r.audio_url, published: r.published, position: r.position}),
+    mixes: r => ({id: r.id, title: r.title, artist: r.artist, date: r.mix_date, duration: r.duration, tags: r.tags, artwork: r.artwork, audioUrl: r.audio_url, published: r.published, position: r.position, kind: r.kind || 'mix', artistIds: r.artist_ids || [], description: r.description || ''}),
     artists: r => ({id: r.id, name: r.name, role: r.role, kind: r.kind, location: r.location, tags: r.tags, bio: r.bio, photo: r.photo, website: r.website, placeholder: r.placeholder, published: r.published, position: r.position}),
     gallery: r => ({id: r.id, image: r.image, thumb: r.thumb, caption: r.caption, place: r.place, date: r.photo_date || '', credit: r.credit, published: r.published, position: r.position}),
   };
@@ -146,7 +146,7 @@
         // The relay sends a few-second cache time and an ETag, so polling costs phones almost no data.
         const r = await fetch(`${cfg.relayUrl}/status`);
         const j = await r.json();
-        return {live: !!j.live, since: j.since || null, title: j.title || '', dj: j.dj || '', source: j.source || null, listeners: j.listeners || 0, streamUrl: cfg.streamUrl || '', liteUrl: liteUrl()};
+        return {live: !!j.live, since: j.since || null, title: j.title || '', dj: j.dj || '', source: j.source || null, listeners: j.listeners || 0, reconnecting: !!j.reconnecting, offair: j.offair || null, streamUrl: cfg.streamUrl || '', liteUrl: liteUrl()};
       } catch { return local.live(); }
     },
   };
@@ -215,6 +215,52 @@
       const r = await fetch(`${cfg.supabaseUrl}/storage/v1/object/images/${name}`, {method: 'POST', headers: {apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': file.type, 'x-upsert': 'false'}, body: file});
       if (!r.ok) throw new Error(r.status === 403 || r.status === 401 ? 'Only staff can upload images.' : 'Upload failed.');
       return `${cfg.supabaseUrl}/storage/v1/object/public/images/${name}`;
+    },
+    // Staff: upload a song or mix through the radio server (converted to MP3 if needed, stored with the recordings).
+    // onProgress(0–1) follows the upload; resolves {url, seconds, duration}.
+    async uploadAudio(file, onProgress = () => {}) {
+      if (!cfg.relayUrl) throw new Error('Audio uploads need the radio server.');
+      if (!/\.(mp3|wav|aiff?|flac|m4a|mp4|aac|ogg|oga|opus)$/i.test(file?.name || '')) throw new Error('Use an audio file: MP3, WAV, AIFF, FLAC, M4A or OGG.');
+      if (file.size > 800 * 1024 * 1024) throw new Error('Files must be under 800 MB.');
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      return new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest();
+        x.open('POST', `${cfg.relayUrl}/upload?name=${encodeURIComponent(file.name)}`);
+        x.setRequestHeader('Authorization', `Bearer ${session?.access_token || ''}`);
+        x.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        x.upload.onprogress = e => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+        x.onload = () => { let j = {}; try { j = JSON.parse(x.responseText); } catch { /* not JSON */ } x.status === 200 ? resolve(j) : reject(new Error(j.error || 'The upload didn’t go through.')); };
+        x.onerror = () => reject(new Error('The upload stopped. Check the connection and try again.'));
+        x.send(file);
+      });
+    },
+    // Staff: join a night's recordings (broadcast ids, in order) into one draft mix. Resolves the job id;
+    // stitchStatus(job) gives {state: working|done|failed, progress, mixId, url, duration, error}.
+    async stitch(opts) {
+      if (!cfg.relayUrl) throw new Error('Joining recordings needs the radio server.');
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      const r = await fetch(`${cfg.relayUrl}/stitch`, {method: 'POST', headers: {Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json'}, body: JSON.stringify(opts)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Couldn’t start joining.');
+      return j.job;
+    },
+    async stitchStatus(job) {
+      const r = await fetch(`${cfg.relayUrl}/stitch/${encodeURIComponent(job)}`);
+      return r.json();
+    },
+    // The off-air music (the loop listeners hear when nobody is live) and its credits.
+    async standby() {
+      if (!cfg.relayUrl) return {title: '', artist: '', link: '', url: ''};
+      return (await fetch(`${cfg.relayUrl}/standby`)).json();
+    },
+    // Staff: {url (an uploaded file, or leave as is), title, artist, link}.
+    async setStandby(o) {
+      if (!cfg.relayUrl) throw new Error('This needs the radio server.');
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      const r = await fetch(`${cfg.relayUrl}/standby`, {method: 'POST', headers: {Authorization: `Bearer ${session?.access_token || ''}`, 'Content-Type': 'application/json'}, body: JSON.stringify(o)});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Couldn’t save the off-air music.');
+      return j;
     },
     session: () => session,
     accessToken: () => session?.access_token || '',

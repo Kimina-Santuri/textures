@@ -208,3 +208,80 @@ do $$ begin
   alter table public.broadcasts add constraint broadcasts_source_check check (source in ('browser', 'butt'));
 exception when duplicate_object then null; end $$;
 create index if not exists broadcasts_started_at on public.broadcasts (started_at desc);
+
+-- ===== 003 =====
+-- Textures: tidy-ups from Supabase's security check (Advisors), 2026-12-08. Safe to run twice.
+-- 1. Fixed search_path on the helper functions, so they can't be pointed at look-alike objects.
+alter function public.is_staff() set search_path = public;
+alter function public.can_broadcast() set search_path = public;
+alter function public.is_admin() set search_path = public;
+alter function public.touch() set search_path = public;
+-- 2. Trigger functions aren't meant to be called through the API (/rest/v1/rpc/...); only their triggers use them.
+revoke execute on function public.guard_role() from public, anon, authenticated;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+-- public.staff_role() stays callable on purpose: the access rules use it, and it only returns the caller's own role.
+
+-- ===== 004 =====
+-- Textures: table privileges for the website's roles. Newer Supabase projects don't grant these automatically to
+-- tables made in the SQL editor, so without this every request was refused ("permission denied"), even where the
+-- row-level security rules from 001 allow it. The rules still decide which rows each person may see or change.
+-- Safe to run twice.
+grant usage on schema public to anon, authenticated, service_role;
+-- Visitors: read the public content (RLS shows only published rows).
+grant select on public.station, public.shows, public.mixes, public.artists, public.gallery to anon;
+-- Signed-in people: content (RLS: staff only for changes), their profile, the broadcast log (RLS: staff only).
+grant select, insert, update, delete on public.shows, public.mixes, public.artists, public.gallery to authenticated;
+grant select, update on public.station to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select on public.broadcasts to authenticated;
+-- The relay's service key.
+grant all on all tables in schema public to service_role;
+-- Helper functions the access rules call.
+grant execute on function public.staff_role(), public.is_staff(), public.can_broadcast(), public.is_admin() to anon, authenticated;
+
+-- ===== 005 =====
+-- Textures: each staff profile shows the sign-in email, so an admin knows who they're giving a role to.
+-- The email comes from Supabase Auth (verified there), never from what the person types. Safe to run twice.
+alter table public.profiles add column if not exists email text not null default '';
+update public.profiles p set email = u.email from auth.users u where u.id = p.id and p.email is distinct from u.email;
+
+create or replace function public.handle_new_user() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.profiles (id, display_name, email)
+  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', ''), coalesce(new.email, ''))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+
+-- People may edit their own display name, but not their role (admins only) or email (Auth only).
+create or replace function public.guard_role() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(auth.role(), '') <> 'service_role' then
+    if new.role is distinct from old.role and not public.is_admin() then
+      raise exception 'Only an admin can change staff roles.';
+    end if;
+    if new.email is distinct from old.email then
+      raise exception 'The email comes from the sign-in account and can''t be changed here';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke execute on function public.guard_role() from public, anon, authenticated;
+
+-- ===== 006 =====
+-- Textures: songs as well as mixes, and links from each song or mix to artist profiles. Safe to run twice.
+--   kind        'mix' (a show recording or DJ mix) or 'track' (a song)
+--   artist_ids  the artist profiles it belongs to (shown on each artist's page); `artist` stays as the display text
+--   description optional notes (tracklist, credits)
+alter table public.mixes add column if not exists kind text not null default 'mix';
+alter table public.mixes add column if not exists artist_ids text[] not null default '{}';
+alter table public.mixes add column if not exists description text not null default '';
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'mixes_kind_check') then
+    alter table public.mixes add constraint mixes_kind_check check (kind in ('mix', 'track'));
+  end if;
+end $$;
+create index if not exists mixes_artist_ids_idx on public.mixes using gin (artist_ids);

@@ -6,6 +6,7 @@
 //                  with an ETag so phones that poll it mostly get "304 Not Modified")
 //   POST /stop     an admin ends the current broadcast (Authorization: Bearer <access token>)
 //   GET  /health   for monitoring
+//   POST /upload, POST /stitch, GET /stitch/<job>   staff media tools for the editor (see media.mjs)
 //
 // Also: a safety limiter on the stream and the recording (LIMIT_DB, default -1 dBFS; "off" to skip), and the show
 // title and DJ name sent to Icecast as the now-playing text, so phones, VLC and car radios show them.
@@ -23,6 +24,7 @@ import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
 import {WebSocketServer} from 'ws';
 import {putObject} from './r2.mjs';
+import {mediaTools} from './media.mjs';
 
 const env = process.env;
 const PORT = Number(env.PORT || 8787);
@@ -53,7 +55,8 @@ fs.mkdirSync(RECORD_DIR, {recursive: true});
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 let current = null;   // {user, title, since, ffmpeg, socket, recordPath, parts, broadcastId, stats, held}
-let external = null;  // a BUTT show seen on Icecast: {title, since, broadcastId, stats}
+let external = null;
+let media = null;     // staff media tools (media.mjs), set up with the web server  // a BUTT show seen on Icecast: {title, since, broadcastId, stats}
 const newStats = () => ({peak: 0, sum: 0, n: 0});
 const average = st => (st.n ? Math.round(st.sum / st.n) : 0);
 
@@ -233,6 +236,11 @@ let lastRelayEnd = 0;
 let buttSeen = 0;
 const mountOf = x => { try { return new URL(x.listenurl).pathname; } catch { return ''; } };
 
+// Off air, the site credits the music on the standby loop (set in the editor's Station tab).
+function offAir() {
+  const sb = media?.standby?.() || {};
+  return sb.title || sb.artist ? {offair: {title: sb.title, artist: sb.artist, link: sb.link}} : {};
+}
 function refresh() {
   const live = sources.find(x => mountOf(x) === '/live');
   const lite = sources.find(x => mountOf(x) === '/lite');
@@ -240,7 +248,7 @@ function refresh() {
   const show = current || external;
   snapshot = show
     ? {live: true, source: current ? 'browser' : 'butt', since: new Date(show.since).toISOString(), title: stationTitle(show.title, show.since), dj: current?.user.name || '', listeners: count, ...(current?.held ? {reconnecting: true} : {})}
-    : {live: false, source: null, since: null, title: '', dj: '', listeners: 0};
+    : {live: false, source: null, since: null, title: '', dj: '', listeners: 0, ...offAir()};
   etag = `"${crypto.createHash('sha1').update(JSON.stringify(snapshot)).digest('base64url').slice(0, 16)}"`;
   return {live, lite, count};
 }
@@ -287,6 +295,9 @@ async function poll() {
 let polling = false;
 const tick = async () => { if (polling) return; polling = true; try { await poll(); } catch (e) { log('poll failed:', e.message); } polling = false; };
 
+media = mediaTools({env, identify, db, putObject, log, json, recordDir: RECORD_DIR, ffmpeg: FFMPEG, ffprobe: env.FFPROBE || 'ffprobe',
+  isOnAir: () => !!current || !!external || snapshot.live, onStandby: () => refresh()});
+
 const server = http.createServer(async (req, res) => {
   cors(req, res);
   const url = new URL(req.url, 'http://relay');
@@ -305,6 +316,7 @@ const server = http.createServer(async (req, res) => {
     await finish('stopped');
     return json(res, 200, {live: false, stopped: true});
   }
+  try { if (await media(req, res, url)) return; } catch (e) { log('media:', e.message); if (!res.headersSent) return json(res, 500, {error: 'Something went wrong.'}); }
   json(res, 404, {error: 'Not found'});
 });
 

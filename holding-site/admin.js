@@ -13,6 +13,9 @@
   let toastTimer;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4000); };
   const ROLES = {editor: 'Editor', broadcaster: 'Broadcaster', admin: 'Admin'};
+  const artistText = r => (r.artistIds || []).map(id => (data?.artists || []).find(a => a.id === id)?.name).filter(Boolean).join(' x ') || r.artist || '';
+  const audioSrc = v => { try { const u = new URL(v); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
+  const player = v => audioSrc(v) ? `<audio class="prev" controls preload="none" src="${esc(audioSrc(v))}"></audio>` : '';
 
   // ---------------------------------------------------------------- fields per content type
   const F = (key, label, type = 'text', opts = {}) => ({key, label, type, ...opts});
@@ -22,10 +25,12 @@
         F('tags', 'Tags (separate with /)'), F('description', 'Description', 'textarea', {wide: true}), F('poster', 'Poster', 'image', {wide: true}),
         F('published', 'Published (visible on the site)', 'check'), F('featured', 'Featured (the big show at the top)', 'check')],
       blank: () => ({date: '', start: '19:00', end: '22:00', published: false, featured: false})},
-    mixes: {label: 'Mixes', one: 'mix', title: r => r.title, sub: r => `${r.date || ''} · ${r.artist || ''}${r.audioUrl ? '' : ' · no audio yet'}`, pic: r => r.artwork,
-      fields: [F('title', 'Title', 'text', {required: true}), F('artist', 'Artist'), F('date', 'Date', 'date'), F('duration', 'Length (e.g. 1 hr 30 min)'), F('tags', 'Tags (separate with /)'),
-        F('artwork', 'Artwork', 'image', {wide: true}), F('audioUrl', 'Audio address (recordings fill this in automatically)', 'url', {wide: true}), F('published', 'Published', 'check')],
-      blank: () => ({published: false})},
+    mixes: {label: 'Mixes & tracks', one: 'mix or track', title: r => r.title, sub: r => `${r.kind === 'track' ? 'Track' : 'Mix'} · ${r.date || ''} · ${artistText(r)}${r.audioUrl ? '' : ' · no audio yet'}`, pic: r => r.artwork,
+      fields: [F('kind', 'Type', 'select', {options: [['mix', 'Mix (show recording, DJ mix)'], ['track', 'Track (a song)']]}), F('title', 'Title', 'text', {required: true}),
+        F('artistIds', 'Artist profiles (it shows on their page)', 'artists', {wide: true}), F('artist', 'Artist text (shown on the site; filled in from the profiles if empty)', 'text', {wide: true}),
+        F('date', 'Date', 'date'), F('duration', 'Length (filled in when you upload)'), F('tags', 'Tags (separate with /)'),
+        F('audioUrl', 'Audio', 'audio', {wide: true}), F('artwork', 'Artwork', 'image', {wide: true}), F('description', 'Notes (tracklist, credits)', 'textarea', {wide: true}), F('published', 'Published (visible on the Mixes page)', 'check')],
+      blank: () => ({kind: 'mix', artistIds: [], published: false, date: new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'})})},
     artists: {label: 'Artists', one: 'artist', title: r => r.name, sub: r => [r.role, r.location].filter(Boolean).join(' · '), pic: r => r.photo,
       fields: [F('name', 'Name', 'text', {required: true}), F('role', 'Role (e.g. DJ / Producer)'), F('kind', 'Type (Resident, Guest…)'), F('location', 'Location'), F('tags', 'Tags (separate with /)'),
         F('website', 'Website', 'url'), F('bio', 'Bio', 'textarea', {wide: true}), F('photo', 'Photo', 'image', {wide: true}), F('published', 'Published', 'check')],
@@ -93,6 +98,7 @@
   function tabsFor() {
     const t = [...Object.entries(KINDS).map(([k, v]) => [k, v.label]), ['station', 'Station']];
     if (['broadcaster', 'admin'].includes(me.role)) t.push(['golive', 'Go live']);
+    t.push(['recordings', 'Recordings']);
     t.push(['history', 'History']);
     if (me.role === 'admin') t.push(['staff', 'Staff']);
     return t;
@@ -108,6 +114,7 @@
       posterBox($('posterbox'));
       return TexturesGoLive.mount($('golive'));
     }
+    if (tab === 'recordings') return recordingsView(pane);
     if (tab === 'history') return historyView(pane);
     if (tab === 'staff') return staffView(pane);
   }
@@ -136,6 +143,14 @@
     const input = f => {
       const v = r[f.key];
       if (f.type === 'check') return `<label class="check ${f.wide ? 'wide' : ''}"><input type="checkbox" name="${f.key}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`;
+      if (f.type === 'select') return `<label class="field ${f.wide ? 'wide' : ''}">${esc(f.label)}<select name="${f.key}">${f.options.map(([val, l]) => `<option value="${esc(val)}" ${(v || f.options[0][0]) === val ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+      if (f.type === 'artists') {
+        const people = data.artists || [];
+        return `<fieldset class="field wide picks"><legend>${esc(f.label)}</legend>${people.length ? people.map(a => `<label class="pick"><input type="checkbox" name="${f.key}" value="${esc(a.id)}" ${(v || []).includes(a.id) ? 'checked' : ''}> ${esc(a.name)}${a.published ? '' : ' <small>(draft)</small>'}</label>`).join('') : '<small>No artist profiles yet: add them in Artists.</small>'}</fieldset>`;
+      }
+      if (f.type === 'audio') return `<div class="field wide">${esc(f.label)}<div class="audiofield"><div class="aprev">${player(v)}</div><input name="${f.key}" type="url" value="${esc(v)}" placeholder="Upload a file, or paste an https:// audio address" maxlength="600">
+          <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" data-audio="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">MP3, WAV, AIFF, FLAC, M4A or OGG, up to 800 MB. WAV and others become MP3.</small></div>
+          <div class="bar" hidden><i></i></div></div></div>`;
       if (f.type === 'textarea') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="4000">${esc(v)}</textarea></label>`;
       if (f.type === 'image') return `<div class="field wide">${esc(f.label)}<div class="imgfield">${thumb(v)}<div><input name="${f.key}" value="${esc(v)}" placeholder="Upload, or paste an https:// image address" ${f.required ? 'required' : ''}>
           <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>`;
@@ -146,6 +161,7 @@
       <div class="acts"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" id="cancel">Cancel</button></div></form>`;
     box.scrollIntoView({behavior: 'smooth', block: 'start'});
     $('cancel').onclick = () => { editing = null; box.innerHTML = ''; };
+    if (kind === 'artists' && r.id && data.artists.some(a => a.id === r.id)) worksPanel(box, r);
     box.querySelectorAll('[data-upload]').forEach(el => el.onchange = async () => {
       const file = el.files[0]; if (!file) return;
       const field = box.querySelector(`input[name="${el.dataset.upload}"]`);
@@ -153,11 +169,29 @@
       try { field.value = await api.uploadImage(file); field.closest('.imgfield').querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Remember to save.'); }
       catch (e) { toast(e.message); }
     });
+    box.querySelectorAll('[data-audio]').forEach(el => el.onchange = async () => {
+      const file = el.files[0]; if (!file) return;
+      const wrap = el.closest('.audiofield'), field = wrap.querySelector('input[type=url]'), bar = wrap.querySelector('.bar');
+      const save = box.querySelector('[type=submit]');
+      bar.hidden = false; save.disabled = true;
+      toast(`Uploading ${file.name}…`);
+      try {
+        const up = await api.uploadAudio(file, p => { bar.firstElementChild.style.width = `${Math.round(p * 100)}%`; if (p >= 1) toast('Uploaded. Converting and storing…'); });
+        field.value = up.url;
+        wrap.querySelector('.aprev').innerHTML = player(up.url);
+        const len = box.querySelector('input[name="duration"]'); if (len && up.duration) len.value = up.duration;
+        const title = box.querySelector('input[name="title"]'); if (title && !title.value) title.value = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ');
+        toast('Audio ready. Listen to check it, then Save.');
+      } catch (err) { toast(err.message); }
+      bar.hidden = true; save.disabled = false;
+    });
     $('editform').onsubmit = async e => {
       e.preventDefault();
       const f = new FormData(e.target);
       const rec = {...r};
-      for (const fd of K.fields) rec[fd.key] = fd.type === 'check' ? f.get(fd.key) === 'on' : String(f.get(fd.key) ?? '').trim();
+      for (const fd of K.fields) rec[fd.key] = fd.type === 'check' ? f.get(fd.key) === 'on' : fd.type === 'artists' ? f.getAll(fd.key).map(String) : String(f.get(fd.key) ?? '').trim();
+      if (kind === 'mixes' && !rec.artist) rec.artist = artistText(rec);
+      if (kind === 'mixes' && rec.audioUrl && !audioSrc(rec.audioUrl)) return toast('The audio address must start with https://');
       if (kind === 'gallery') rec.thumb = rec.thumb && r.image === rec.image ? rec.thumb : rec.image;
       if (kind === 'shows' && rec.end && rec.start && rec.end <= rec.start) return toast('The show must end after it starts.');
       if (!rec.id) rec.id = crypto.randomUUID();
@@ -166,9 +200,37 @@
         // Only one featured show at a time (the database insists): unfeature the others first.
         if (kind === 'shows' && rec.featured) for (const other of data.shows.filter(s => s.featured && s.id !== rec.id)) await api.save('shows', {...other, featured: false});
         await api.save(kind, rec);
-        editing = null; toast('Saved.'); await reload();
+        const back = editing?.back;
+        editing = null; toast('Saved.');
+        if (back) { tab = 'artists'; data = await api.load({drafts: true}); editing = {kind: 'artists', record: {...data.artists.find(a => a.id === back)}}; return draw(); }
+        await reload();
       } catch (err) { btn.disabled = false; toast(err.message); }
     };
+  }
+
+  // An artist's songs and mixes: link ones already in Mixes & tracks, unlink, or add a new one (upload) for them.
+  function worksPanel(box, artist) {
+    const theirs = (data.mixes || []).filter(m => (m.artistIds || []).includes(artist.id));
+    const others = (data.mixes || []).filter(m => !(m.artistIds || []).includes(artist.id));
+    const panel = document.createElement('section');
+    panel.className = 'works';
+    panel.innerHTML = `<h3>Songs &amp; mixes on ${esc(artist.name)}’s page</h3>
+      ${theirs.length ? `<ul class="rows">${theirs.map(m => `<li>${thumb(m.artwork)}<div><b>${esc(m.title)}${m.published ? '' : '<span class="badge draft">Draft</span>'}</b><small>${m.kind === 'track' ? 'Track' : 'Mix'} · ${esc(m.date || '')} · ${esc(m.duration || '')}</small>${player(m.audioUrl)}</div>
+        <div class="acts"><button class="btn small" type="button" data-unlink="${esc(m.id)}">Remove from page</button></div></li>`).join('')}</ul>` : '<p class="empty" style="padding:6px 0 12px">Nothing linked yet.</p>'}
+      <div class="workadd">
+        <button class="btn primary" type="button" data-new="track">Upload a new track</button>
+        <button class="btn" type="button" data-new="mix">Upload a new mix</button>
+        ${others.length ? `<label class="field" style="margin:0"><span class="sr">Existing mix or track</span><select id="linkpick"><option value="">Add an existing mix or track…</option>${others.map(m => `<option value="${esc(m.id)}">${esc(m.title)} · ${m.kind === 'track' ? 'Track' : 'Mix'} · ${esc(m.date || '')}</option>`).join('')}</select></label><button class="btn" type="button" id="linkbtn">Add</button>` : ''}
+      </div>`;
+    box.append(panel);
+    const relink = async (m, ids) => { try { await api.save('mixes', {...m, artistIds: ids, artist: m.artist || ''}); data = await api.load({drafts: true}); toast('Updated.'); box.querySelector('.works')?.remove(); worksPanel(box, artist); } catch (e) { toast(e.message); } };
+    panel.querySelectorAll('[data-unlink]').forEach(b => b.onclick = () => { const m = theirs.find(x => x.id === b.dataset.unlink); relink(m, m.artistIds.filter(x => x !== artist.id)); });
+    if ($('linkbtn')) $('linkbtn').onclick = () => { const m = others.find(x => x.id === $('linkpick').value); if (!m) return toast('Choose a mix or track first.'); relink(m, [...(m.artistIds || []), artist.id]); };
+    panel.querySelectorAll('[data-new]').forEach(b => b.onclick = () => {
+      tab = 'mixes';
+      editing = {kind: 'mixes', back: artist.id, record: {...KINDS.mixes.blank(), kind: b.dataset.new, artistIds: [artist.id], artist: artist.name}};
+      draw();
+    });
   }
 
   // Poster or photo for today's livestream: kept as today's show (id live-YYYY-MM-DD, published) so the live page
@@ -215,6 +277,55 @@
     $('stform').onsubmit = async e => {
       e.preventDefault(); const f = new FormData(e.target);
       try { await api.saveStation({tagline: f.get('tagline').trim(), hours: f.get('hours').trim(), intro: f.get('intro').trim()}); toast('Saved.'); await reload(); } catch (err) { toast(err.message); }
+    };    offAirBox(pane);
+  }
+
+  // Off-air music: what listeners hear when nobody is live (and while a DJ reconnects), with its credits.
+  // Upload a file or pick one of the site's mixes or tracks; the radio server switches over within seconds.
+  async function offAirBox(pane) {
+    const box = document.createElement('form');
+    box.className = 'offair edit';
+    pane.append(box);
+    let cur = {};
+    try { cur = await api.standby(); } catch { /* server unreachable */ }
+    const songs = (data.mixes || []).filter(m => audioSrc(m.audioUrl));
+    box.innerHTML = `<h3 class="wide">Off-air music</h3>
+      <p class="wide" style="margin:0 0 12px;color:var(--grey);font-size:14px">Plays on loop when nobody is live, and while a DJ reconnects. The credit shows on the site and in listeners’ players (“Textures · off air · title · artist”).</p>
+      <div class="field wide">Now playing off air<div>${cur.url ? player(cur.url) : '<small style="text-transform:none;letter-spacing:0;font-weight:400">The current loop was set on the server (no preview here).</small>'}</div></div>
+      <div class="field wide">New music (optional)<div class="audiofield"><div class="aprev"></div><input name="url" type="url" placeholder="Upload a file or choose one below; leave empty to keep the current music" maxlength="600">
+        <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" id="offfile" hidden></label>
+        ${songs.length ? `<select id="offpick" style="min-height:34px;border:1px solid var(--ink);background:var(--paper)"><option value="">…or use a mix or track from the site</option>${songs.map(m => `<option value="${esc(m.id)}">${esc(m.title)} · ${esc(artistText(m))}</option>`).join('')}</select>` : ''}</div>
+        <div class="bar" hidden><i></i></div></div></div>
+      <label class="field">Title<input name="title" value="${esc(cur.title || '')}" maxlength="200" placeholder="e.g. Haze"></label>
+      <label class="field">Artist<input name="artist" value="${esc(cur.artist || '')}" maxlength="200" placeholder="e.g. Kimina"></label>
+      <label class="field wide">Link (optional: where listeners can find it)<input name="link" type="url" value="${esc(cur.link || '')}" maxlength="600" placeholder="https://"></label>
+      <div class="acts"><button class="btn primary" type="submit">Save off-air music</button></div>`;
+    const url = box.querySelector('[name=url]'), prev = box.querySelector('.aprev'), bar = box.querySelector('.bar');
+    $('offfile').onchange = async () => {
+      const file = $('offfile').files[0]; if (!file) return;
+      bar.hidden = false; toast(`Uploading ${file.name}…`);
+      try {
+        const up = await api.uploadAudio(file, p => { bar.firstElementChild.style.width = `${Math.round(p * 100)}%`; });
+        url.value = up.url; prev.innerHTML = player(up.url);
+        if (!box.querySelector('[name=title]').value) box.querySelector('[name=title]').value = file.name.replace(/\.[^.]+$/, '');
+        toast('Uploaded. Check the credits, then Save off-air music.');
+      } catch (err) { toast(err.message); }
+      bar.hidden = true;
+    };
+    if ($('offpick')) $('offpick').onchange = () => {
+      const m = songs.find(x => x.id === $('offpick').value); if (!m) return;
+      url.value = m.audioUrl; prev.innerHTML = player(m.audioUrl);
+      box.querySelector('[name=title]').value = m.title; box.querySelector('[name=artist]').value = artistText(m);
+    };
+    box.onsubmit = async e => {
+      e.preventDefault();
+      const f = new FormData(box), btn = box.querySelector('[type=submit]');
+      btn.disabled = true; toast('Saving… (a long mix takes a moment to reach the server)');
+      try {
+        await api.setStandby({url: f.get('url').trim(), title: f.get('title').trim(), artist: f.get('artist').trim(), link: f.get('link').trim()});
+        toast('Saved. Listeners off air hear it within a few seconds.');
+        box.remove(); offAirBox(pane);
+      } catch (err) { toast(err.message); btn.disabled = false; }
     };
   }
 
@@ -227,6 +338,117 @@
     pane.innerHTML = `<div class="pane-head"><h2>Show history</h2></div>${rows.length ? `<table class="hist"><thead><tr><th>Started</th><th>Show</th><th>From</th><th>Length</th><th>Peak</th><th>Average</th><th>Recording</th></tr></thead><tbody>
       ${rows.map(r => `<tr><td>${esc(when(r.started_at))}</td><td>${esc(r.title || 'Untitled')}</td><td>${r.source === 'butt' ? 'BUTT' : 'Go live'}</td><td>${esc(mins(r))}</td><td>${esc(r.peak_listeners ?? 0)}</td><td>${esc(r.avg_listeners ?? 0)}</td>
       <td>${r.mix_id ? 'Draft mix added' : r.recording_url ? 'Saved' : '–'}</td></tr>`).join('')}</tbody></table>` : '<p class="empty">No shows yet. Every broadcast, from Go live or BUTT, is listed here with its listener numbers.</p>'}`;
+  }
+
+  // ---------------------------------------------------------------- recordings: preview, choose, order, join
+  // Each Go live session is recorded. A night with a drop or a change of DJ can have several: listen to them,
+  // tick the ones to keep, put them in order, preview each join, then join them into one draft mix.
+  async function recordingsView(pane) {
+    pane.innerHTML = '<div class="pane-head"><h2>Recordings</h2></div><p class="empty">Loading…</p>';
+    let rows = [];
+    try { rows = await api.broadcasts(300); } catch (e) { pane.querySelector('.empty').textContent = e.message; return; }
+    const eat = t => new Date(t).toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    const hm = t => t ? new Date(t).toLocaleTimeString('en-GB', {timeZone: 'Africa/Nairobi', hour: '2-digit', minute: '2-digit'}) : '…';
+    const long = (a, b) => { const m = Math.max(1, Math.round((new Date(b) - new Date(a)) / 60000)); return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; };
+    const nightName = d => new Date(`${d}T12:00:00+03:00`).toLocaleDateString('en-GB', {weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Nairobi'});
+    // Group by night; the same file on several sessions (already joined) shows once.
+    const nights = new Map();
+    for (const r of rows.filter(r => r.recording_url && r.ended_at).reverse()) {
+      const d = eat(r.started_at);
+      if (!nights.has(d)) nights.set(d, []);
+      const list = nights.get(d);
+      const same = list.find(x => x.recording_url === r.recording_url);
+      if (same) { same.ids.push(r.id); same.ended_at = r.ended_at; } else list.push({...r, ids: [r.id]});
+    }
+    if (!nights.size) { pane.innerHTML = '<div class="pane-head"><h2>Recordings</h2></div><p class="empty">Every Go live session is recorded and appears here after the show.</p>'; return; }
+    const mixName = id => { const m = (data.mixes || []).find(x => x.id === id); return m ? `In Mixes: “${m.title}” (${m.published ? 'published' : 'draft'})` : 'Its mix was removed'; };
+    pane.innerHTML = `<div class="pane-head"><h2>Recordings</h2></div>
+      <p class="empty" style="padding:0 0 14px">Listen to each recording, tick the ones to keep and put them in order. Preview the joins, then join them into one mix. It’s saved as a draft in Mixes &amp; tracks for you to check and publish. Joining runs on the radio server and is turned off while someone is on air.</p>
+      ${[...nights.entries()].reverse().map(([d, list]) => `<section class="night" data-night="${d}">
+        <h3>${esc(nightName(d))} <small>${list.length} recording${list.length === 1 ? '' : 's'}</small></h3>
+        <ol class="recs">${list.map((r, i) => `<li data-rec="${i}"><label class="pick"><input type="checkbox" ${list.length > 1 ? 'checked' : ''} aria-label="Use this recording"></label>
+          <div class="rinfo"><b>${hm(r.started_at)}–${hm(r.ended_at)} · ${long(r.started_at, r.ended_at)}</b><small>${esc(r.title || 'Untitled')} · ${r.mix_id ? esc(mixName(r.mix_id)) : 'No mix'}</small>
+          <audio class="prev" controls preload="none" src="${esc(audioSrc(r.recording_url))}"></audio></div>
+          <div class="acts"><button class="btn small" type="button" data-up aria-label="Move up">↑</button><button class="btn small" type="button" data-down aria-label="Move down">↓</button></div></li>`).join('')}</ol>
+        ${list.length > 1 ? `<div class="joinbar">
+          <label class="field">Mix title<input data-title value="Textures ${esc(nightName(d).replace(/^\w+,? /, '').replace(/ \d{4}$/, ''))}" maxlength="200"></label>
+          <label class="field">At each join<select data-fade><option value="0">Straight join</option><option value="2">2 s crossfade</option><option value="4" selected>4 s crossfade</option><option value="8">8 s crossfade</option></select></label>
+          <label class="check"><input type="checkbox" data-clean checked> Remove the separate draft mixes (published ones stay)</label>
+          <div class="acts"><button class="btn" type="button" data-preview>Preview the joins</button><button class="btn primary" type="button" data-join>Join into one mix</button></div>
+          <p class="jstate" aria-live="polite"></p><div class="bar" hidden><i></i></div><div class="jresult"></div></div>` : ''}
+      </section>`).join('')}`;
+
+    pane.querySelectorAll('.night').forEach(sec => {
+      const list = nights.get(sec.dataset.night);
+      const ol = sec.querySelector('.recs');
+      const order = () => [...ol.children].map(li => ({li, r: list[Number(li.dataset.rec)], on: li.querySelector('input').checked}));
+      ol.addEventListener('click', e => {
+        const li = e.target.closest('li'); if (!li) return;
+        if (e.target.closest('[data-up]') && li.previousElementSibling) li.previousElementSibling.before(li);
+        if (e.target.closest('[data-down]') && li.nextElementSibling) li.nextElementSibling.after(li);
+      });
+      if (!sec.querySelector('.joinbar')) return;
+      const state = sec.querySelector('.jstate'), bar = sec.querySelector('.bar'), result = sec.querySelector('.jresult');
+      const fade = () => Number(sec.querySelector('[data-fade]').value);
+
+      // Preview: the last few seconds of each chosen recording running into the start of the next, with the
+      // crossfade as it will sound. Plays in this browser from the stored files; nothing is made on the server.
+      let stopPreview = null;
+      sec.querySelector('[data-preview]').onclick = async e => {
+        if (stopPreview) return stopPreview();
+        const chosen = order().filter(x => x.on).map(x => x.r);
+        if (chosen.length < 2) return toast('Tick at least two recordings.');
+        const btn = e.target; btn.textContent = 'Stop preview';
+        let stopped = false; const players = [];
+        stopPreview = () => { stopped = true; players.forEach(a => a.pause()); stopPreview = null; btn.textContent = 'Preview the joins'; state.textContent = ''; };
+        const load = url => new Promise((ok, no) => { const a = new Audio(); a.preload = 'metadata'; a.src = url; players.push(a); a.onloadedmetadata = () => ok(a); a.onerror = () => no(new Error('A recording couldn’t be loaded.')); });
+        const wait = ms => new Promise(r => setTimeout(r, ms));
+        try {
+          for (let i = 0; i < chosen.length - 1 && !stopped; i++) {
+            const f = fade(), lead = 8;
+            state.textContent = `Join ${i + 1} of ${chosen.length - 1}: loading…`;
+            const [a, b] = await Promise.all([load(audioSrc(chosen[i].recording_url)), load(audioSrc(chosen[i + 1].recording_url))]);
+            if (stopped) break;
+            a.currentTime = Math.max(0, a.duration - lead - f); b.currentTime = 0; a.volume = 1; b.volume = f ? 0 : 1;
+            await a.play();
+            state.textContent = `Join ${i + 1} of ${chosen.length - 1}: end of ${hm(chosen[i].started_at)} into the start of ${hm(chosen[i + 1].started_at)}${f ? ` (${f} s crossfade)` : ''}`;
+            while (!stopped && a.currentTime < a.duration - f - 0.05 && !a.ended) await wait(40);
+            if (stopped) break;
+            b.play();
+            const t0 = performance.now();
+            while (!stopped && f && performance.now() - t0 < f * 1000) { const x = (performance.now() - t0) / (f * 1000); a.volume = Math.max(0, 1 - x); b.volume = Math.min(1, x); await wait(40); }
+            a.pause(); b.volume = 1;
+            await wait(lead * 1000);
+            b.pause();
+          }
+        } catch (err) { toast(err.message); }
+        if (!stopped) stopPreview?.();
+      };
+
+      sec.querySelector('[data-join]').onclick = async e => {
+        const chosen = order().filter(x => x.on).map(x => x.r);
+        if (chosen.length < 2) return toast('Tick at least two recordings to join.');
+        const btn = e.target; btn.disabled = true; bar.hidden = false; bar.firstElementChild.style.width = '0%'; result.innerHTML = '';
+        state.textContent = 'Starting…';
+        try {
+          const job = await api.stitch({broadcasts: chosen.flatMap(r => r.ids), crossfade: fade(), title: sec.querySelector('[data-title]').value.trim(), date: sec.dataset.night, removeDrafts: sec.querySelector('[data-clean]').checked});
+          let st;
+          for (;;) {
+            await new Promise(r => setTimeout(r, 2000));
+            st = await api.stitchStatus(job);
+            bar.firstElementChild.style.width = `${Math.round((st.progress || 0) * 100)}%`;
+            state.textContent = st.state === 'working' ? `Joining… ${Math.round((st.progress || 0) * 100)}% (a long night with crossfades takes a few minutes; you can leave this page open)` : '';
+            if (st.state !== 'working') break;
+          }
+          if (st.state !== 'done') throw new Error(st.error || 'Joining failed.');
+          data = await api.load({drafts: true});
+          state.textContent = `Done: one mix, ${st.duration}. It’s a draft until you publish it.`;
+          result.innerHTML = `${player(st.url)}<div class="acts"><button class="btn primary" type="button" data-open>Add artists and publish</button></div>`;
+          result.querySelector('[data-open]').onclick = () => { tab = 'mixes'; const m = data.mixes.find(x => x.id === st.mixId); editing = m ? {kind: 'mixes', record: {...m}} : null; draw(); };
+        } catch (err) { state.textContent = err.message; }
+        btn.disabled = false; bar.hidden = true;
+      };
+    });
   }
 
   async function staffView(pane) {

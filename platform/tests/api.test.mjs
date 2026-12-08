@@ -92,7 +92,7 @@ function browser(config, fetchImpl) {
     const {toRow, fromRow} = api._map;
     const samples = {
       shows: {id: '1', title: 't', artist: 'a', date: '2026-12-08', start: '19:00', end: '22:00', tags: '', description: '', poster: '', published: true, featured: false, position: 0},
-      mixes: {id: '1', title: 't', artist: 'a', date: '2026-11-24', duration: '1 hr', tags: '', artwork: '', audioUrl: 'https://m/x.mp3', published: false, position: 2},
+      mixes: {id: '1', title: 't', artist: 'a', date: '2026-11-24', duration: '1 hr', tags: '', artwork: '', audioUrl: 'https://m/x.mp3', published: false, position: 2, kind: 'track', artistIds: ['a1', 'a2'], description: 'notes'},
       artists: {id: '1', name: 'n', role: 'r', kind: 'DJ', location: 'l', tags: '', bio: '', photo: '', website: 'https://x', placeholder: false, published: true, position: 1},
       gallery: {id: '1', image: 'i', thumb: 't', caption: 'c', place: 'p', date: '2026-11-01', credit: 'c', published: true, position: 3},
     };

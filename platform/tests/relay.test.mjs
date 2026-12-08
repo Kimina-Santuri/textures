@@ -24,7 +24,7 @@ const source = path.join(tmp, 'browser.webm');
 execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=6', '-filter_complex', 'amerge=inputs=2', '-c:a', 'libopus', '-b:a', '192k', source]);
 
 const relay = spawn(process.execPath, [path.join(here, '../server/relay/relay.mjs')], {
-  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: '', RESUME_MS: '2500'},
+  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: '', RESUME_MS: '2500', STANDBY_FILE: path.join(tmp, 'standby.mp3')},
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let relayLog = '';
@@ -142,6 +142,57 @@ try {
   // R2 request signing: well-formed headers (verified against real R2 only once an account exists).
   const s = signedPut({key: 'recordings/a b.mp3', contentType: 'audio/mpeg', payloadHash: 'UNSIGNED', length: 10, now: new Date('2026-12-02T10:00:00Z'), env: {R2_ACCOUNT_ID: 'acct', R2_ACCESS_KEY_ID: 'AKID', R2_SECRET_ACCESS_KEY: 'secret', R2_BUCKET: 'bucket'}});
   ok('R2 uploads are signed with SigV4 for the right bucket and key', s.url === 'https://acct.r2.cloudflarestorage.com/bucket/recordings/a%20b.mp3' && /^AWS4-HMAC-SHA256 Credential=AKID\/20261202\/auto\/s3\/aws4_request, SignedHeaders=content-length;content-type;host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/.test(s.headers.authorization));
+
+  // --- Staff media tools (local mode: files land in rec/media instead of R2).
+  const auth = {Authorization: 'Bearer test-token'};
+  const wav = path.join(tmp, 'song.wav');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=4', '-ac', '2', wav]);
+  const noAuth = await fetch(`${base}/upload?name=song.wav`, {method: 'POST', body: fs.readFileSync(wav)});
+  ok('uploading audio needs a staff sign-in', noAuth.status === 403);
+  const notAudio = await fetch(`${base}/upload?name=notes.wav`, {method: 'POST', headers: auth, body: Buffer.from('this is not audio at all')});
+  ok('a file that isn’t audio is refused', notAudio.status === 415, `(${notAudio.status})`);
+  const up = await (await fetch(`${base}/upload?name=My%20Song.wav`, {method: 'POST', headers: {...auth, 'Content-Type': 'audio/wav'}, body: fs.readFileSync(wav)})).json();
+  const upFile = path.join(tmp, 'rec', 'media', String(up.url).replace(/^local:/, ''));
+  ok('a WAV upload is converted to MP3 and stored', /^local:uploads\/\d{4}-\d{2}-\d{2}-my-song-[\w]+\.mp3$/.test(up.url) && fs.existsSync(upFile) && Math.abs(probe(upFile) - 4) < 0.3 && up.seconds === 4, JSON.stringify(up));
+  ok('…and no temporary files are left', fs.readdirSync(path.join(tmp, 'rec', 'work')).length === 0);
+
+  // Off-air music: staff set the loop and its credits; the site and listeners' players show the credits.
+  const setSb = body => fetch(`${base}/standby`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  ok('setting the off-air music needs a staff sign-in', (await fetch(`${base}/standby`, {method: 'POST', body: '{}'})).status === 403);
+  const sbSet = await (await setSb({url: up.url, title: 'Haze', artist: 'Kimina', link: 'https://kimina.co.ke'})).json();
+  ok('staff set the off-air music from an upload', fs.existsSync(path.join(tmp, 'standby.mp3')) && Math.abs(probe(path.join(tmp, 'standby.mp3')) - 4) < 0.3 && sbSet.title === 'Haze' && sbSet.seconds === 4, JSON.stringify(sbSet));
+  ok('…the standby player gets the credit text', fs.readFileSync(path.join(tmp, 'standby.txt'), 'utf8') === 'Textures · off air · Haze · Kimina');
+  const offStatus = await (await fetch(`${base}/status`)).json();
+  ok('…and the site sees it while off air', offStatus.live === false && offStatus.offair?.title === 'Haze' && offStatus.offair?.artist === 'Kimina' && offStatus.offair?.link === 'https://kimina.co.ke/', JSON.stringify(offStatus));
+  const sb2 = await (await setSb({title: 'Haze (edit)', artist: 'Kimina', link: 'javascript:alert(1)'})).json();
+  ok('credits can change without new music, and odd links are dropped', sb2.title === 'Haze (edit)' && sb2.url === up.url && sb2.link === '', JSON.stringify(sb2));
+  ok('anyone can read the current off-air credits', (await (await fetch(`${base}/standby`)).json()).title === 'Haze (edit)');
+
+  // Two 5 s "recordings" of the night, same format as the relay writes.
+  for (const [n, f] of [['night-a.mp3', 300], ['night-b.mp3', 500]]) execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', `sine=frequency=${f}:duration=5`, '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '192k', path.join(tmp, 'rec', n)]);
+  const join = async body => {
+    const r = await fetch(`${base}/stitch`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+    const j = await r.json();
+    if (!j.job) return {status: r.status, ...j};
+    for (let i = 0; i < 100; i++) { const st = await (await fetch(`${base}/stitch/${j.job}`)).json(); if (st.state !== 'working') return st; await sleep(100); }
+    return {state: 'timeout'};
+  };
+  const straight = await join({broadcasts: ['night-a.mp3', 'night-b.mp3'], crossfade: 0, date: '2026-12-08'});
+  const sFile = path.join(tmp, 'rec', 'media', String(straight.url).replace(/^local:/, ''));
+  ok('two recordings join straight into one file', straight.state === 'done' && Math.abs(probe(sFile) - 10) < 0.3, JSON.stringify(straight));
+  const faded = await join({broadcasts: ['night-a.mp3', 'night-b.mp3'], crossfade: 2, date: '2026-12-08'});
+  const fFile = path.join(tmp, 'rec', 'media', String(faded.url).replace(/^local:/, ''));
+  ok('…or with a crossfade (2 s shorter)', faded.state === 'done' && Math.abs(probe(fFile) - 8) < 0.3 && /textures-2026-12-08-joined-/.test(faded.url), JSON.stringify(faded));
+  const missing = await join({broadcasts: ['nope.mp3']});
+  ok('a missing recording fails clearly', missing.state === 'failed' && /missing/.test(missing.error), JSON.stringify(missing));
+  const noStaff = await fetch(`${base}/stitch`, {method: 'POST', body: '{}'});
+  ok('joining needs a staff sign-in', noStaff.status === 403);
+  const onAir = connect('test-token', 'Busy');
+  await onAir.live;
+  const refused = await join({broadcasts: ['night-a.mp3', 'night-b.mp3']});
+  ok('joining is refused while someone is on air', refused.status === 409 && /on air/.test(refused.error), JSON.stringify(refused));
+  onAir.ws.send('end');
+  await onAir.closed;
 
   console.log(`Passed ${passed} relay checks.`);
 } catch (e) {

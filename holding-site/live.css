@@ -1,9 +1,10 @@
 /* Live page: a black stage with a big Listen live button and the listener count. */
 .live-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; background: var(--ink); color: var(--paper); border-bottom: 1px solid #333; }
 .live-top .wordmark { font-size: clamp(34px, 7vw, 56px); }
-.live-top nav { display: flex; gap: 2px; }
+.live-top nav { display: flex; gap: 2px; flex-wrap: wrap; justify-content: flex-end; }
 .live-top nav a { font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; text-decoration: none; padding: 8px 10px; border: 1px solid transparent; }
 .live-top nav a:hover, .live-top nav a:focus-visible { border-color: var(--paper); }
+@media (max-width: 520px) { .live-top nav a { padding: 6px 6px; font-size: 12px; letter-spacing: .05em; } }
 .stage { background: var(--ink); color: var(--paper); padding: clamp(28px, 6vw, 72px) 16px clamp(36px, 7vw, 88px); border-bottom: 1px solid var(--line); }
 .state { margin: 0 0 18px; font: 700 13px var(--head); letter-spacing: .16em; text-transform: uppercase; display: flex; align-items: center; gap: 10px; }
 .state i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--paper); }

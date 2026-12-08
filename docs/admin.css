@@ -62,3 +62,32 @@ table.hist th { font: 700 12px var(--head); text-transform: uppercase; letter-sp
 .golive-status { margin-top: 14px; }
 .golive-status.warn { font-weight: 700; }
 .golive audio { width: 100%; }
+/* Songs & mixes, audio upload, recordings */
+.picks { border: 1px solid var(--ink); padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 14px; }
+.picks legend { padding: 0 4px; }
+.pick { display: inline-flex; gap: 6px; align-items: center; font-size: 15px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.pick input { width: 20px; height: 20px; accent-color: #000; }
+.audiofield { display: grid; gap: 8px; text-transform: none; letter-spacing: 0; font-weight: 400; }
+.audiofield input[type=url] { font: 16px system-ui, sans-serif; padding: 10px; border: 1px solid var(--ink); min-height: 44px; width: 100%; }
+.audiofield .upl { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; display: block; }
+.bar { height: 6px; border: 1px solid var(--ink); }
+.bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width .3s; }
+.works { border: 1px solid var(--ink); border-top: 0; padding: 16px; margin: -18px 0 18px; }
+.works h3, .night h3, .offair h3 { margin: 0 0 10px; font: 700 16px var(--head); text-transform: uppercase; }
+.night h3 small { font: 400 14px system-ui, sans-serif; color: var(--grey); text-transform: none; margin-left: 6px; }
+.workadd { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.workadd select { min-width: 240px; }
+.night { border: 1px solid var(--ink); padding: 16px; margin-bottom: 18px; }
+.recs { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--soft); }
+.recs li { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--soft); }
+.recs b { font: 700 15px var(--head); text-transform: uppercase; display: block; }
+.recs small { color: var(--grey); }
+.recs .acts { display: flex; gap: 6px; }
+.joinbar { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0 16px; align-items: end; }
+.joinbar .check, .joinbar .acts, .joinbar .jstate, .joinbar .bar, .joinbar .jresult { grid-column: 1 / -1; }
+.joinbar .acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.jstate { margin: 10px 0 6px; font-size: 14px; }
+.jstate:empty { display: none; }
+.offair { border: 1px solid var(--ink); padding: 16px; margin-top: 18px; }
+.picks small { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--grey); }

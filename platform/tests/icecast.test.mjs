@@ -95,12 +95,24 @@ try {
   for (let i = 0; i < 50; i++) { try { await status(); break; } catch { await sleep(100); } }
   ok('Icecast starts with the server config', !!(await status()).server_id, ice.out);
 
-  run('bash', [path.join(here, '../server/setup/standby.sh')], {ICECAST_URL: iceUrl, STANDBY_FILE: standbyFile});
+  run('bash', [path.join(here, '../server/setup/standby.sh')], {ICECAST_URL: iceUrl, STANDBY_FILE: standbyFile, STANDBY_CHECK_SECONDS: '1'});
   for (let i = 0; i < 50 && !(await mounts()).some(m => m.listenurl?.endsWith('/standby')); i++) await sleep(100);
   ok('the standby loop is on air', (await mounts()).some(m => m.listenurl?.endsWith('/standby')));
   await sleep(2500);
   const standbyTitle = (await mounts()).find(m => m.listenurl?.endsWith('/standby'))?.title;
   ok('standby shows "Textures · back soon" in players', standbyTitle === 'Textures · back soon', `(got ${standbyTitle})`);
+  // Off-air music set from the editor: the relay writes standby.txt (credits) and a new standby.mp3; the loop follows.
+  const sbTitle = async () => (await mounts()).find(m => m.listenurl?.endsWith('/standby'))?.title;
+  fs.writeFileSync(path.join(tmp, 'standby.txt'), 'Textures · off air · Haze · Kimina');
+  let credited = false;
+  for (let i = 0; i < 60 && !credited; i++) { await sleep(200); credited = (await sbTitle()) === 'Textures · off air · Haze · Kimina'; }
+  ok('new off-air credits reach players without a restart', credited, `(got ${await sbTitle()})`);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=1000:duration=5', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '128k', '-f', 'mp3', `${standbyFile}.new`]);
+  fs.renameSync(`${standbyFile}.new`, standbyFile);
+  await sleep(2500);
+  let back = false;
+  for (let i = 0; i < 60 && !back; i++) { back = (await sbTitle()) === 'Textures · off air · Haze · Kimina'; if (!back) await sleep(200); }
+  ok('new off-air music is picked up and the loop comes straight back, credits kept', back, `(got ${await sbTitle()})`);
 
   // Data saver: re-encodes whatever /live carries (standby now) at 64 kbps.
   // Restarted when it stops, like systemd does on the server (Restart=always).
