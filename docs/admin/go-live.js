@@ -1,0 +1,163 @@
+/* Go live: capture a sound card in the browser and broadcast through the relay (or record a local test).
+   Needs textures-api.js (and config.js) loaded first. Any design can use it: call TexturesGoLive.mount(element).
+
+   Music needs the browser's voice processing OFF (echo cancellation, noise suppression, auto gain) and real
+   stereo. The page shows what the browser actually granted, so a broadcaster can see it before going live.
+   Audio goes out as WebM/Opus (Chrome, Edge, Firefox) or MP4/AAC (Safari) at 192 kbps; the relay makes the
+   128 kbps MP3 stream. Over a weak connection the browser queues audio rather than lowering quality; the page
+   warns when it falls behind. Nothing ever plays automatically. */
+(() => {
+  const api = () => window.TexturesAPI;
+  const SEND_KBPS = 192;
+  const fmtTime = ms => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+  const fmtMB = b => `${(b / 1048576).toFixed(1)} MB`;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+  function pickType() {
+    const types = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4'];
+    return types.find(t => window.MediaRecorder?.isTypeSupported?.(t)) || '';
+  }
+
+  function mount(root) {
+    const relay = api()?.config?.relayUrl || '';
+    // No relay address = sound check only. With one, broadcast (local development uses the relay's DEV_TOKEN).
+    const local = !relay;
+    root.innerHTML = `
+      <section class="golive" aria-labelledby="golive-title">
+        <header><h2 id="golive-title">Go live</h2><p class="golive-mode">${local ? 'Sound check mode: nothing is broadcast. Record a test clip to hear how you’ll sound.' : 'Broadcasting through the Textures radio server.'}</p></header>
+        <div class="golive-row"><label>Sound input<select id="gl-device" disabled><option>Allow access to list your inputs</option></select></label><button type="button" id="gl-allow">Allow microphone / sound card</button></div>
+        <div class="golive-meters" aria-label="Input levels"><div><span>L</span><i id="gl-l"></i></div><div><span>R</span><i id="gl-r"></i></div></div>
+        <ul class="golive-checks" id="gl-checks" aria-live="polite"></ul>
+        <label class="golive-title">Show title<input id="gl-title" maxlength="120" placeholder="e.g. Between the grooves"></label>
+        <div class="golive-actions"><button type="button" id="gl-start" class="primary" disabled>${local ? 'Record a test' : 'Go live'}</button><button type="button" id="gl-stop" disabled>Stop</button></div>
+        <p class="golive-status" id="gl-status" role="status">Not live.</p>
+        <div id="gl-result"></div>
+        <p class="golive-note">Tip: to broadcast music playing on this computer (Ableton, a DJ app), route it through a virtual device such as BlackHole and pick that input here.</p>
+      </section>`;
+    const $ = id => root.querySelector(`#${id}`);
+    let stream, ctx, raf, recorder, socket, chunks = [], startedAt = 0, sent = 0, tick, ending = false;
+
+    const setStatus = (text, warn = false) => { $('gl-status').textContent = text; $('gl-status').classList.toggle('warn', warn); };
+
+    async function open(deviceId) {
+      stop(true);
+      stream?.getTracks().forEach(t => t.stop());
+      stream = await navigator.mediaDevices.getUserMedia({audio: {
+        deviceId: deviceId ? {exact: deviceId} : undefined,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+        channelCount: {ideal: 2}, sampleRate: {ideal: 48000},
+      }});
+      // Labels only appear once permission is granted.
+      const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audioinput');
+      const current = stream.getAudioTracks()[0].getSettings().deviceId;
+      $('gl-device').innerHTML = devices.map(d => `<option value="${esc(d.deviceId)}" ${d.deviceId === current ? 'selected' : ''}>${esc(d.label || 'Input')}</option>`).join('');
+      $('gl-device').disabled = false;
+      $('gl-start').disabled = false;
+      checks();
+      meters();
+    }
+
+    function checks() {
+      const s = stream.getAudioTracks()[0].getSettings();
+      const item = (good, text) => `<li class="${good ? 'good' : 'bad'}">${good ? '✓' : '!'} ${esc(text)}</li>`;
+      $('gl-checks').innerHTML = [
+        item(s.channelCount === 2, s.channelCount === 2 ? 'Stereo' : `Mono input (${s.channelCount || 1} channel): check the input or browser`),
+        item(s.echoCancellation === false, s.echoCancellation === false ? 'Echo cancellation off' : 'Echo cancellation is on: music will sound processed'),
+        item(s.noiseSuppression === false, s.noiseSuppression === false ? 'Noise suppression off' : 'Noise suppression is on'),
+        item(s.autoGainControl === false, s.autoGainControl === false ? 'Automatic gain off' : 'Automatic gain is on: levels will pump'),
+        item(true, `${s.sampleRate ? `${(s.sampleRate / 1000).toFixed(1)} kHz` : 'Sample rate unknown'} · sends ${SEND_KBPS} kbps (${pickType().split(';')[0] || 'no recorder'})`),
+      ].join('');
+    }
+
+    function meters() {
+      cancelAnimationFrame(raf);
+      ctx?.close();
+      ctx = new AudioContext();
+      const src = ctx.createMediaStreamSource(stream);
+      const split = ctx.createChannelSplitter(2);
+      src.connect(split);
+      const an = [0, 1].map(i => { const a = ctx.createAnalyser(); a.fftSize = 1024; split.connect(a, i); return a; });
+      const buf = new Float32Array(1024);
+      const bars = [$('gl-l'), $('gl-r')];
+      const draw = () => {
+        an.forEach((a, i) => {
+          a.getFloatTimeDomainData(buf);
+          let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v));
+          const db = 20 * Math.log10(peak || 1e-6);
+          bars[i].style.width = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
+          bars[i].classList.toggle('hot', db > -1);
+        });
+        raf = requestAnimationFrame(draw);
+      };
+      draw();
+    }
+
+    function start() {
+      const type = pickType();
+      if (!type) { setStatus('This browser can’t record audio. Try Chrome or Safari.', true); return; }
+      recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
+      chunks = []; sent = 0; ending = false; startedAt = Date.now();
+      $('gl-result').innerHTML = '';
+      if (local) {
+        recorder.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); sent += e.data.size; } };
+        recorder.onstop = () => {
+          const blob = new Blob(chunks, {type});
+          const url = URL.createObjectURL(blob);
+          $('gl-result').innerHTML = `<p>Test recording (${fmtTime(Date.now() - startedAt)}, ${fmtMB(blob.size)}). Press play to listen; nothing plays by itself.</p><audio controls src="${url}"></audio><p><a download="textures-sound-check.${type.includes('mp4') ? 'm4a' : 'webm'}" href="${url}">Download the test clip</a></p>`;
+        };
+        recorder.start(1000);
+        live(true, 'Recording a test…');
+        return;
+      }
+      // Live: the access token travels in the WebSocket protocol header, not the address.
+      const token = api().accessToken() || (api().mode === 'local' ? 'local-dev' : '');
+      if (!token) { setStatus('Please sign in with a broadcaster account first.', true); return; }
+      const title = $('gl-title').value.trim();
+      socket = new WebSocket(`${relay.replace(/^http/, 'ws')}/live${title ? `?title=${encodeURIComponent(title)}` : ''}`, ['textures', token]);
+      socket.binaryType = 'arraybuffer';
+      setStatus('Connecting to the radio server…');
+      socket.onmessage = e => {
+        try { if (JSON.parse(e.data).type === 'live') { recorder.start(1000); live(true, 'You’re live.'); } } catch { /* ignore */ }
+      };
+      recorder.ondataavailable = async e => {
+        if (!e.data.size || socket.readyState !== 1) return;
+        socket.send(await e.data.arrayBuffer());
+        sent += e.data.size;
+      };
+      socket.onclose = e => {
+        if (recorder?.state === 'recording') recorder.stop();
+        live(false, ending ? 'Broadcast ended. The recording will appear in Recent mixes as a draft.' : (e.reason || 'The connection to the radio server closed.'), !ending && e.code !== 1000);
+      };
+    }
+
+    function live(on, text, warn = false) {
+      $('gl-start').disabled = on; $('gl-stop').disabled = !on; $('gl-device').disabled = on;
+      setStatus(text, warn);
+      clearInterval(tick);
+      if (on) tick = setInterval(() => {
+        // About three seconds of audio waiting to leave this computer: the upload is too slow.
+        const behind = socket ? socket.bufferedAmount / (SEND_KBPS * 125) : 0;
+        setStatus(`${local ? 'Recording' : 'Live'} · ${fmtTime(Date.now() - startedAt)} · ${fmtMB(sent)} sent${behind > 3 ? ` · ${behind.toFixed(0)} s behind: the upload is struggling` : ''}`, behind > 3);
+      }, 1000);
+    }
+
+    function stop(silent = false) {
+      ending = true;
+      if (recorder?.state === 'recording') recorder.stop();
+      if (socket && socket.readyState === 1) { setTimeout(() => socket.send('end'), 300); }
+      if (!silent && local) live(false, 'Test finished.');
+    }
+
+    $('gl-allow').onclick = async () => {
+      if (!navigator.mediaDevices?.getUserMedia) { setStatus('This browser can’t use sound inputs here (it needs https or localhost).', true); return; }
+      try { await open(); $('gl-allow').hidden = true; } catch (e) { setStatus(e.name === 'NotAllowedError' ? 'Access was blocked. Allow the microphone for this site in the browser settings.' : `Couldn’t open the input: ${e.message}`, true); }
+    };
+    $('gl-device').onchange = () => open($('gl-device').value).catch(e => setStatus(`Couldn’t switch input: ${e.message}`, true));
+    $('gl-start').onclick = start;
+    $('gl-stop').onclick = () => stop();
+    window.addEventListener('beforeunload', e => { if (recorder?.state === 'recording' && !local) { e.preventDefault(); e.returnValue = ''; } });
+    return {stop};
+  }
+
+  window.TexturesGoLive = {mount, pickType};
+})();

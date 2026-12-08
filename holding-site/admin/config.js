@@ -7,6 +7,6 @@ window.TEXTURES_CONFIG = {
   liteUrl: 'https://stream.textures.co.ke/lite',
   relayUrl: 'https://relay.textures.co.ke',
   streamKbps: 128,
-  assetBase: 'https://kimina-santuri.github.io/textures/',
+  assetBase: '../',
   timezone: 'Africa/Nairobi',
 };

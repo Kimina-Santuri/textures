@@ -71,17 +71,31 @@ for p in sorted(PUBLIC.rglob('*')):
         digest.update(str(p.relative_to(PUBLIC)).encode())
         digest.update(p.read_bytes())
 (PUBLIC / 'build.json').write_text(json.dumps({'build': digest.hexdigest(), 'preview': 'Textures'}, indent=2) + '\n')
-# The staff editor also goes on the domain, at textures.co.ke/admin/ (holding-site/admin/, published with the
-# holding page from Kimina-Santuri/textures-site). Same files; example images load from the GitHub site.
-ADMIN = PROJECT / 'holding-site' / 'admin'
-if ADMIN.exists():
-    shutil.rmtree(ADMIN)
-(ADMIN / 'fonts').mkdir(parents=True)
-shutil.copy2(SITE / 'fonts' / 'SpaceGrotesk-Bold.ttf', ADMIN / 'fonts' / 'SpaceGrotesk-Bold.ttf')
-for name in ('site.css', 'admin.css', 'admin.js'):
-    shutil.copy2(SITE / name, ADMIN / name)
-for name in ('textures-api.js', 'go-live.js'):
-    shutil.copy2(WEB / name, ADMIN / name)
-(ADMIN / 'index.html').write_text((SITE / 'admin.html').read_text().replace('<a class="wordmark" href="./">', '<a class="wordmark" href="/">'))
-(ADMIN / 'config.js').write_text((SITE / 'config.js').read_text().replace("  timezone:", "  assetBase: 'https://kimina-santuri.github.io/textures/',\n  timezone:", 1))
-print('Built docs/ (site), docs/preview/ (five designs) and holding-site/admin/ (editor on the domain).')
+# The editor at /admin/ (both on GitHub and on the domain); assets resolve from the site root (../).
+def write_admin(admin):
+    if admin.exists():
+        shutil.rmtree(admin)
+    (admin / 'fonts').mkdir(parents=True)
+    shutil.copy2(SITE / 'fonts' / 'SpaceGrotesk-Bold.ttf', admin / 'fonts' / 'SpaceGrotesk-Bold.ttf')
+    for name in ('site.css', 'admin.css', 'admin.js'):
+        shutil.copy2(SITE / name, admin / name)
+    for name in ('textures-api.js', 'go-live.js'):
+        shutil.copy2(WEB / name, admin / name)
+    (admin / 'index.html').write_text((SITE / 'admin.html').read_text().replace('<a class="wordmark" href="./">', '<a class="wordmark" href="../">'))
+    (admin / 'config.js').write_text((SITE / 'config.js').read_text().replace("  timezone:", "  assetBase: '../',\n  timezone:", 1))
+write_admin(DOCS / 'admin')
+
+# 2026-12-08: textures.co.ke serves the full site (user's choice), published from holding-site/ to
+# Kimina-Santuri/textures-site. Keep its CNAME, .nojekyll and git folder; replace everything else.
+DOMAIN_SITE = PROJECT / 'holding-site'
+for item in DOMAIN_SITE.iterdir():
+    if item.name in ('.git', 'CNAME', '.nojekyll'):
+        continue
+    shutil.rmtree(item) if item.is_dir() else item.unlink()
+for source in DOCS.rglob('*'):
+    rel = source.relative_to(DOCS)
+    if source.is_file() and rel.parts[0] != 'preview' and source.name != '.DS_Store':
+        target = DOMAIN_SITE / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target)
+print('Built docs/ (site + admin/), docs/preview/ (five designs) and holding-site/ (the same site for textures.co.ke).')
