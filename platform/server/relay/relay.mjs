@@ -318,5 +318,22 @@ wss.on('connection', async (ws, req, token, url) => {
 
 tick();
 setInterval(tick, POLL_MS).unref();
-server.listen(PORT, HOST, () => log(`relay listening on ${HOST}:${PORT} (${dev ? 'local mode' : 'supabase'}; ${OUTPUT_FILE ? `writing ${OUTPUT_FILE}` : ICECAST_URL ? 'to Icecast' : 'no output'})`));
+// Startup self-check: says in the log whether Supabase and R2 accept the keys, without printing them.
+async function selfCheck() {
+  if (dev) return;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id&limit=1`, {headers: serviceHeaders()});
+    log(r.ok ? 'check: Supabase key accepted' : `check: Supabase key REJECTED (${r.status}); Go live sign-in and show history won't work`);
+  } catch (e) { log(`check: Supabase unreachable (${e.message})`); }
+  if (!env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) return log('check: R2 keys not set; recordings stay on the server');
+  try {
+    fs.mkdirSync(RECORD_DIR, {recursive: true});
+    const f = path.join(RECORD_DIR, '.r2-check.txt');
+    fs.writeFileSync(f, `relay check ${new Date().toISOString()}\n`);
+    await putObject({key: 'checks/relay-check.txt', file: f, contentType: 'text/plain'});   // one tiny file, overwritten each start
+    fs.rmSync(f, {force: true});
+    log('check: R2 keys accepted (test upload worked)');
+  } catch (e) { log(`check: R2 upload REJECTED (${String(e.message).slice(0, 120)}); recordings stay on the server`); }
+}
+server.listen(PORT, HOST, () => { selfCheck(); log(`relay listening on ${HOST}:${PORT} (${dev ? 'local mode' : 'supabase'}; ${OUTPUT_FILE ? `writing ${OUTPUT_FILE}` : ICECAST_URL ? 'to Icecast' : 'no output'})`); });
 process.on('SIGTERM', async () => { await finish('server stopping'); process.exit(0); });
