@@ -30,8 +30,8 @@
       fields: [F('name', 'Name', 'text', {required: true}), F('role', 'Role (e.g. DJ / Producer)'), F('kind', 'Type (Resident, Guest…)'), F('location', 'Location'), F('tags', 'Tags (separate with /)'),
         F('website', 'Website', 'url'), F('bio', 'Bio', 'textarea', {wide: true}), F('photo', 'Photo', 'image', {wide: true}), F('published', 'Published', 'check')],
       blank: () => ({published: false})},
-    gallery: {label: 'Gallery', one: 'photo', title: r => r.caption, sub: r => [r.place, r.date].filter(Boolean).join(' · '), pic: r => r.thumb || r.image,
-      fields: [F('caption', 'Caption', 'text', {required: true}), F('place', 'Place'), F('date', 'Date', 'date'), F('credit', 'Photo credit'), F('image', 'Photo', 'image', {wide: true, required: true}), F('published', 'Published', 'check')],
+    gallery: {label: 'Gallery', one: 'photo', title: r => r.caption || `Photo ${(r.image || '').split('/').pop()}`, sub: r => [r.place, r.date].filter(Boolean).join(' · '), pic: r => r.thumb || r.image,
+      fields: [F('caption', 'Caption (optional)'), F('place', 'Place (optional)'), F('date', 'Date', 'date'), F('credit', 'Photo credit'), F('image', 'Photo', 'image', {wide: true, required: true}), F('published', 'Published', 'check')],
       blank: () => ({published: false})},
   };
 
