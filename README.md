@@ -1,4 +1,16 @@
-# Textures design preview
+# Textures
+
+Radio site and platform for Textures, a Tuesday electronic and experimental music collective in Nairobi.
+The live site is https://textures.co.ke (holding page, repo Kimina-Santuri/textures-site).
+
+| Folder | What |
+|---|---|
+| `docs/` | Client design preview (GitHub Pages) |
+| `platform/` | Website API, Go live, Supabase database, radio relay and server setup, tests |
+| `holding-site/` | The textures.co.ke holding page |
+| `notes/` | Project record, test-day runbook, streaming research and costs |
+
+## Design preview
 
 Five design directions for an electronic and experimental music collective in Nairobi.
 

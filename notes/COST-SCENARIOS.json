@@ -1,0 +1,65 @@
+{
+  "checked_date": "2026-12-01",
+  "assumptions": {
+    "shows_per_month": 4,
+    "hours_per_show": 3,
+    "audio_bitrate_kbps": 128,
+    "headroom_percent": 15,
+    "average_listeners_present_throughout_all_shows": true,
+    "VM_kept_for_full_billing_month": true,
+    "notes": "Illustrative payload calculations, not measured traffic or tested server capacity. Excludes tax, domain, backend, recording, operational labour. SFU assumes unused shared free allowance. Stream is a billing comparison, not proof of audio-only compatibility."
+  },
+  "scenarios": [
+    {
+      "average_concurrent_listeners": 50,
+      "listener_hours": 600,
+      "audio_payload_GB": 34.56,
+      "planning_GB_with_15_percent_headroom": 39.744,
+      "icecast_example_VM_USD": 6.0,
+      "realtime_SFU_delivery_USD": 0.0,
+      "stream_delivery_only_USD": 36.0
+    },
+    {
+      "average_concurrent_listeners": 100,
+      "listener_hours": 1200,
+      "audio_payload_GB": 69.12,
+      "planning_GB_with_15_percent_headroom": 79.488,
+      "icecast_example_VM_USD": 6.0,
+      "realtime_SFU_delivery_USD": 0.0,
+      "stream_delivery_only_USD": 72.0
+    },
+    {
+      "average_concurrent_listeners": 500,
+      "listener_hours": 6000,
+      "audio_payload_GB": 345.6,
+      "planning_GB_with_15_percent_headroom": 397.44,
+      "icecast_example_VM_USD": 6.0,
+      "realtime_SFU_delivery_USD": 0.0,
+      "stream_delivery_only_USD": 360.0
+    },
+    {
+      "average_concurrent_listeners": 1000,
+      "listener_hours": 12000,
+      "audio_payload_GB": 691.2,
+      "planning_GB_with_15_percent_headroom": 794.88,
+      "icecast_example_VM_USD": 6.0,
+      "realtime_SFU_delivery_USD": 0.0,
+      "stream_delivery_only_USD": 720.0
+    },
+    {
+      "average_concurrent_listeners": 2000,
+      "listener_hours": 24000,
+      "audio_payload_GB": 1382.4,
+      "planning_GB_with_15_percent_headroom": 1589.76,
+      "icecast_example_VM_USD": 10.81,
+      "realtime_SFU_delivery_USD": 29.49,
+      "stream_delivery_only_USD": 1440.0
+    }
+  ],
+  "pricing_sources": {
+    "VM": "https://www.digitalocean.com/pricing/droplets",
+    "VM_bandwidth": "https://docs.digitalocean.com/platform/billing/bandwidth/",
+    "SFU": "https://developers.cloudflare.com/realtime/sfu/platform/pricing/",
+    "Stream": "https://developers.cloudflare.com/stream/pricing/"
+  }
+}

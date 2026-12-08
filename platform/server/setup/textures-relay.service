@@ -1,0 +1,22 @@
+[Unit]
+Description=Textures relay (browser Go live to Icecast)
+After=network-online.target icecast2.service
+Wants=network-online.target
+
+[Service]
+User=textures
+Group=textures
+WorkingDirectory=/opt/textures/relay
+EnvironmentFile=/etc/textures/relay.env
+ExecStart=/usr/bin/node relay.mjs
+Restart=always
+RestartSec=3
+# Hardening: the relay only needs its recordings folder.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/textures
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Textures standby stream (keeps listeners connected when nobody is live)
+After=network-online.target icecast2.service
+Wants=network-online.target
+
+[Service]
+User=textures
+Group=textures
+EnvironmentFile=/etc/textures/relay.env
+ExecStart=/opt/textures/standby.sh
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadOnlyPaths=/var/lib/textures
+
+[Install]
+WantedBy=multi-user.target

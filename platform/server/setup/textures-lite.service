@@ -1,0 +1,19 @@
+[Unit]
+Description=Textures data-saver stream (64 kbps copy of /live)
+After=network-online.target icecast2.service textures-standby.service
+Wants=network-online.target
+
+[Service]
+User=textures
+Group=textures
+EnvironmentFile=/etc/textures/relay.env
+ExecStart=/opt/textures/lite.sh
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

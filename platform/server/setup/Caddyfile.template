@@ -1,0 +1,15 @@
+# Caddy: HTTPS for the stream and the relay (certificates are automatic). Written to /etc/caddy/Caddyfile.
+# In Cloudflare DNS, both names must be "DNS only" (grey cloud): Cloudflare's normal proxy terms don't cover
+# audio streaming, and Caddy needs to reach them directly to get certificates.
+
+stream.{{DOMAIN}} {
+	# Listeners (GET) and BUTT (PUT, with the source password) both reach Icecast here.
+	reverse_proxy 127.0.0.1:8000 {
+		flush_interval -1
+	}
+}
+
+relay.{{DOMAIN}} {
+	# Go live (WebSocket), /status and /stop.
+	reverse_proxy 127.0.0.1:8787
+}

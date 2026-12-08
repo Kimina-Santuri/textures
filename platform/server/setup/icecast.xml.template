@@ -1,0 +1,95 @@
+<!-- Textures Icecast settings. setup-ubuntu.sh fills in the {{…}} values and writes /etc/icecast2/icecast.xml.
+     Icecast listens on 127.0.0.1 only and Caddy serves it over HTTPS at stream.DOMAIN;
+     in a trial (no domain) it listens on port 8000 of the IP. -->
+<icecast>
+  <location>Nairobi</location>
+  <admin>{{ADMIN_EMAIL}}</admin>
+  <hostname>{{STREAM_HOST}}</hostname>
+
+  <limits>
+    <clients>{{MAX_LISTENERS}}</clients>
+    <sources>5</sources>
+    <queue-size>524288</queue-size>
+    <client-timeout>30</client-timeout>
+    <header-timeout>15</header-timeout>
+    <source-timeout>10</source-timeout>
+    <!-- About 10 s of 128 kbps audio sent at once to new listeners, so playback starts smoothly. -->
+    <burst-size>163840</burst-size>
+  </limits>
+
+  <authentication>
+    <source-password>{{SOURCE_PASSWORD}}</source-password>
+    <relay-password>{{RELAY_PASSWORD}}</relay-password>
+    <admin-user>admin</admin-user>
+    <admin-password>{{ADMIN_PASSWORD}}</admin-password>
+  </authentication>
+
+  <listen-socket>
+    <port>8000</port>
+    <bind-address>{{BIND}}</bind-address>
+  </listen-socket>
+
+  <!-- One public stream. The relay (Go live) and BUTT both send here; only one at a time.
+       When nobody is live, listeners get /standby instead of an error, and move back when a DJ connects. -->
+  <mount type="normal">
+    <mount-name>/live</mount-name>
+    <fallback-mount>/standby</fallback-mount>
+    <fallback-override>1</fallback-override>
+    <stream-name>Textures</stream-name>
+    <stream-description>Electronic music. Experimental practice. Live performance. Beats.</stream-description>
+    <genre>Electronic</genre>
+    <public>0</public>
+    <max-listeners>{{MAX_LISTENERS}}</max-listeners>
+  </mount>
+
+  <!-- Data saver (setup/lite.sh): /live re-encoded at 64 kbps. If that encoder restarts, its listeners wait on
+       /standby-lite (same format) instead of being dropped. -->
+  <mount type="normal">
+    <mount-name>/lite</mount-name>
+    <fallback-mount>/standby-lite</fallback-mount>
+    <fallback-override>1</fallback-override>
+    <stream-name>Textures (data saver)</stream-name>
+    <stream-description>Electronic music. Experimental practice. Live performance. Beats.</stream-description>
+    <genre>Electronic</genre>
+    <public>0</public>
+    <max-listeners>{{MAX_LISTENERS}}</max-listeners>
+  </mount>
+
+  <!-- Standby loop (setup/standby.sh): a station ID, an old mix or silence. Hidden from the status page. -->
+  <mount type="normal">
+    <mount-name>/standby</mount-name>
+    <stream-name>Textures</stream-name>
+    <hidden>1</hidden>
+    <public>0</public>
+  </mount>
+  <mount type="normal">
+    <mount-name>/standby-lite</mount-name>
+    <stream-name>Textures (data saver)</stream-name>
+    <hidden>1</hidden>
+    <public>0</public>
+  </mount>
+
+  <http-headers>
+    <!-- Lets the website's player and status read the stream from the Textures domain. -->
+    <header name="Access-Control-Allow-Origin" value="*" />
+  </http-headers>
+
+  <fileserve>1</fileserve>
+  <paths>
+    <basedir>/usr/share/icecast2</basedir>
+    <logdir>/var/log/icecast2</logdir>
+    <webroot>/usr/share/icecast2/web</webroot>
+    <adminroot>/usr/share/icecast2/admin</adminroot>
+    <alias source="/" destination="/status.xsl"/>
+  </paths>
+  <logging>
+    <accesslog>access.log</accesslog>
+    <errorlog>error.log</errorlog>
+    <loglevel>3</loglevel>
+    <logsize>10000</logsize>
+  </logging>
+  <security>
+    <chroot>0</chroot>
+    <changeowner><user>icecast2</user><group>icecast</group></changeowner>
+  </security>
+</icecast>

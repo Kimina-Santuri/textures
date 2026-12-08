@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Textures — Go live</title>
+  <meta name="robots" content="noindex,nofollow">
+  <style>
+    /* Neutral defaults; a design restyles these through its own CSS (same class names). */
+    :root { --bg: #f6f6f3; --ink: #151515; --muted: #666; --line: #d6d6d0; --accent: #151515; --good: #1d7a3a; --warn: #b3261e; }
+    @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) { --bg: #121212; --ink: #f0f0ec; --muted: #a3a3a0; --line: #333; --accent: #f0f0ec; --good: #6fcf8a; --warn: #ff8a80; } }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 32px 16px 64px; }
+    .golive header h2 { margin: 0 0 4px; font-size: 32px; }
+    .golive-mode, .golive-note { color: var(--muted); font-size: 14px; }
+    .golive label { display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
+    .golive select, .golive input { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); padding: 10px; min-height: 44px; }
+    .golive-row { display: grid; gap: 12px; margin: 24px 0 16px; }
+    .golive button { font: inherit; min-height: 44px; padding: 0 18px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+    .golive button.primary { background: var(--accent); color: var(--bg); }
+    .golive button:disabled { opacity: .4; cursor: default; }
+    .golive-meters { display: grid; gap: 6px; margin: 8px 0 16px; }
+    .golive-meters div { display: grid; grid-template-columns: 18px 1fr; align-items: center; gap: 8px; font-size: 12px; }
+    .golive-meters i { display: block; height: 10px; width: 0; background: var(--good); transition: width .06s linear; }
+    .golive-meters i.hot { background: var(--warn); }
+    .golive-checks { list-style: none; padding: 0; margin: 0 0 20px; font-size: 14px; }
+    .golive-checks .good { color: var(--good); } .golive-checks .bad { color: var(--warn); }
+    .golive-title { margin-bottom: 16px; }
+    .golive-actions { display: flex; gap: 10px; }
+    .golive-status { margin-top: 16px; } .golive-status.warn { color: var(--warn); }
+    .golive audio { width: 100%; }
+  </style>
+</head>
+<body>
+  <main id="golive"></main>
+  <!-- config.js is optional: without it the page runs as a local sound check. -->
+  <script src="config.js" onerror="window.TEXTURES_CONFIG = window.TEXTURES_CONFIG || {}"></script>
+  <script src="textures-api.js"></script>
+  <script src="go-live.js"></script>
+  <script>TexturesGoLive.mount(document.getElementById('golive'));</script>
+</body>
+</html>
