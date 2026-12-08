@@ -61,6 +61,19 @@
     document.title = s.live ? `● ${stationTitle(s.title, s.since)}` : 'Textures · Live';
     wasLive = !!s.live;
   }
+  // Today's poster (set in the editor's Go live tab), checked every minute so a mid-show change appears.
+  const img = v => { const t = String(v || ''); if (/^assets\/(bg\/)?[\w.-]+$/i.test(t)) return t; try { return new URL(t).protocol === 'https:' ? t : ''; } catch { return ''; } };
+  async function poster() {
+    const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    let url = '';
+    try { const d = await api.load(); const sh = (d.shows || []).find(x => x.date === today && img(x.poster)); url = sh ? img(sh.poster) : ''; } catch {}
+    const fig = $('poster');
+    if (url && $('posterimg').getAttribute('src') !== url) $('posterimg').src = url;
+    fig.hidden = !url;
+    document.body.classList.toggle('has-poster', !!url);
+  }
+  poster();
+  setInterval(() => { if (!document.hidden) poster(); }, 60000);
   poll();
   setInterval(() => { if (!document.hidden) poll(); }, 10000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(); });

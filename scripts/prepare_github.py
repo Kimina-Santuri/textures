@@ -84,6 +84,8 @@ def write_admin(admin):
     (admin / 'index.html').write_text((SITE / 'admin.html').read_text().replace('<a class="wordmark" href="./">', '<a class="wordmark" href="../">'))
     (admin / 'config.js').write_text((SITE / 'config.js').read_text().replace("  timezone:", "  assetBase: '../',\n  timezone:", 1))
 write_admin(DOCS / 'admin')
+# The editor lives at /admin/; the old /admin.html address just forwards there.
+(DOCS / 'admin.html').write_text('<!DOCTYPE html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Textures · Staff</title><meta http-equiv="refresh" content="0; url=admin/"><a href="admin/">Staff sign in</a>\n')
 
 # 2026-12-08: textures.co.ke serves the full site (user's choice), published from holding-site/ to
 # Kimina-Santuri/textures-site. Keep its CNAME, .nojekyll and git folder; replace everything else.
@@ -113,6 +115,9 @@ def tag_assets(root, skip=()):
             return f'{m.group(1)}{m.group(2)}?v={v}"'
         html = re.sub(r'((?:src|href)=")([\w./-]+\.(?:js|css))"', tag, html)
         page.write_text(html)
+# 2026-12-08: the five-design preview is no longer published (it held the old archive photos). It is still built
+# above from mockups/ for the local record, then removed from docs/ here.
+shutil.rmtree(PUBLIC, ignore_errors=True)
 tag_assets(DOCS, skip=('preview',))
 tag_assets(DOMAIN_SITE)
 print('Built docs/ (site + admin/), docs/preview/ (five designs) and holding-site/ (the same site for textures.co.ke).')

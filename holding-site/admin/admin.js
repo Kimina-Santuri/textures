@@ -8,7 +8,7 @@
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   // Example images live with the public site; on textures.co.ke/admin they load from there (config assetBase).
   const assetBase = (api.config || {}).assetBase || '';
-  const img = v => { const s = String(v || ''); if (/^assets\/(gallery\/)?[\w.-]+$/i.test(s)) return assetBase + s; try { return new URL(s).protocol === 'https:' ? s : ''; } catch { return ''; } };
+  const img = v => { const s = String(v || ''); if (/^assets\/(gallery\/|bg\/)?[\w.-]+$/i.test(s)) return assetBase + s; try { return new URL(s).protocol === 'https:' ? s : ''; } catch { return ''; } };
   const thumb = src => img(src) ? `<img class="mono-img thumb" src="${esc(img(src))}" alt="" loading="lazy">` : '<div class="mono-img thumb"></div>';
   let toastTimer;
   const toast = t => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 4000); };
@@ -103,7 +103,11 @@
     const pane = $('pane');
     if (KINDS[tab]) return listView(pane, tab);
     if (tab === 'station') return stationView(pane);
-    if (tab === 'golive') { pane.innerHTML = '<div id="golive"></div><p class="empty">BUTT still works as a backup: same server, its own settings.</p>'; return TexturesGoLive.mount($('golive')); }
+    if (tab === 'golive') {
+      pane.innerHTML = '<div id="posterbox"></div><div id="golive"></div><p class="empty">BUTT still works as a backup: same server, its own settings.</p>';
+      posterBox($('posterbox'));
+      return TexturesGoLive.mount($('golive'));
+    }
     if (tab === 'history') return historyView(pane);
     if (tab === 'staff') return staffView(pane);
   }
@@ -164,6 +168,40 @@
         await api.save(kind, rec);
         editing = null; toast('Saved.'); await reload();
       } catch (err) { btn.disabled = false; toast(err.message); }
+    };
+  }
+
+  // Poster or photo for today's livestream: kept as today's show (id live-YYYY-MM-DD, published) so the live page
+  // can show it beside the player. One per day; replace or remove it any time, even mid-show.
+  function posterBox(box) {
+    const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    const id = `live-${today}`;
+    const current = (data.shows || []).find(sh => sh.id === id);
+    const poster = current?.poster || '';
+    box.innerHTML = `<form class="edit" id="posterform"><h3 class="wide" style="margin:0 0 6px;font:700 16px var(--head);text-transform:uppercase">Poster for today’s livestream</h3>
+      <p class="wide" style="margin:0 0 12px;color:var(--grey);font-size:14px">Optional. Shown on the live page (textures.co.ke/live.html) next to the Listen live button, today only.</p>
+      <div class="field wide"><div class="imgfield">${thumb(poster)}<div><input name="poster" value="${esc(poster)}" placeholder="Upload, or paste an https:// image address">
+        <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload poster<input type="file" accept="image/jpeg,image/png,image/webp" id="posterfile" hidden></label>
+        <small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>
+      <div class="acts"><button class="btn primary" type="submit">Save poster</button>${poster ? '<button class="btn" type="button" id="posterremove">Remove poster</button>' : ''}</div></form>`;
+    const field = box.querySelector('input[name="poster"]');
+    $('posterfile').onchange = async () => {
+      const file = $('posterfile').files[0]; if (!file) return;
+      toast('Uploading…');
+      try { field.value = await api.uploadImage(file); box.querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Press Save poster.'); } catch (e) { toast(e.message); }
+    };
+    const save = async url => {
+      const rec = {...(current || {}), id, title: current?.title || 'Livestream', artist: current?.artist || '', date: today, start: '00:00', end: '23:59', poster: url, published: true, featured: false};
+      await api.save('shows', rec);
+      data = await api.load({drafts: true});
+    };
+    $('posterform').onsubmit = async e => {
+      e.preventDefault();
+      if (!img(field.value.trim())) return toast('Upload a poster first, or paste an https:// image address.');
+      try { await save(field.value.trim()); toast('Poster saved. It’s on the live page now.'); posterBox(box); } catch (err) { toast(err.message); }
+    };
+    if ($('posterremove')) $('posterremove').onclick = async () => {
+      try { await api.remove('shows', id); data = await api.load({drafts: true}); toast('Poster removed.'); posterBox(box); } catch (err) { toast(err.message); }
     };
   }
 
