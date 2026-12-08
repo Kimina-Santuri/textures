@@ -98,4 +98,21 @@ for source in DOCS.rglob('*'):
         target = DOMAIN_SITE / rel
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+# Version tags on scripts and styles (?v=<content hash>): Cloudflare and phones keep these files for hours, so
+# without a tag a new page can run with an old script (2026-12-08: that broke the photos and the live bar).
+def tag_assets(root, skip=()):
+    for page in root.rglob('*.html'):
+        if any(part in skip for part in page.relative_to(root).parts):
+            continue
+        html = page.read_text()
+        def tag(m):
+            target = page.parent / m.group(2)
+            if not target.exists():
+                return m.group(0)
+            v = hashlib.sha256(target.read_bytes()).hexdigest()[:10]
+            return f'{m.group(1)}{m.group(2)}?v={v}"'
+        html = re.sub(r'((?:src|href)=")([\w./-]+\.(?:js|css))"', tag, html)
+        page.write_text(html)
+tag_assets(DOCS, skip=('preview',))
+tag_assets(DOMAIN_SITE)
 print('Built docs/ (site + admin/), docs/preview/ (five designs) and holding-site/ (the same site for textures.co.ke).')
