@@ -140,6 +140,7 @@
     $('onair').classList.toggle('live', !!status.live);
     $('onairtext').textContent = status.live ? 'Live now' : 'Off air';
     if (playingMix) $('nowplaying').innerHTML = `<b>Mix</b> · ${esc(playingMix.title)} · ${esc(playingMix.artist)}`;
+    else if (status.live && status.reconnecting) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b> · back in a moment`;
     else if (status.live) $('nowplaying').innerHTML = `<b>${esc(stationTitle(status.title, status.since))}</b>${status.dj && !String(status.dj).includes('@') ? ` · ${esc(status.dj)}` : ''}`;
     else $('nowplaying').textContent = 'Back on Tuesday at 19:00 EAT';
     $('listeners').textContent = status.live && status.listeners ? `${status.listeners} listening` : '';

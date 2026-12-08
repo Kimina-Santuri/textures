@@ -95,8 +95,8 @@
     function start() {
       const type = pickType();
       if (!type) { setStatus('This browser can’t record audio. Try Chrome or Safari.', true); return; }
-      recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
       chunks = []; sent = 0; ending = false; startedAt = Date.now();
+      if (local) recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
       $('gl-result').innerHTML = '';
       if (local) {
         recorder.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); sent += e.data.size; } };
@@ -112,23 +112,80 @@
       // Live: the access token travels in the WebSocket protocol header, not the address.
       const token = api().accessToken() || (api().mode === 'local' ? 'local-dev' : '');
       if (!token) { setStatus('Please sign in with a broadcaster account first.', true); return; }
+      attempts = 0;
+      keepAwake(true);
+      connect(false);
+    }
+
+    // One connection to the radio server. If it drops, the server holds the show for two minutes; we reconnect
+    // (sooner when the computer comes back online) and carry on. Each connection gets a fresh recorder, because the
+    // server needs the start of a new audio stream.
+    const GIVE_UP_MS = 110_000;
+    let attempts = 0, retryTimer = null, droppedAt = 0;
+    function connect(resuming) {
+      clearTimeout(retryTimer);
+      const token = api().accessToken() || (api().mode === 'local' ? 'local-dev' : '');
       const title = $('gl-title').value.trim();
-      socket = new WebSocket(`${relay.replace(/^http/, 'ws')}/live${title ? `?title=${encodeURIComponent(title)}` : ''}`, ['textures', token]);
-      socket.binaryType = 'arraybuffer';
-      setStatus('Connecting to the radio server…');
-      socket.onmessage = e => {
-        try { if (JSON.parse(e.data).type === 'live') { recorder.start(1000); live(true, 'You’re live.'); } } catch { /* ignore */ }
+      const type = pickType();
+      recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
+      const ws = new WebSocket(`${relay.replace(/^http/, 'ws')}/live${title ? `?title=${encodeURIComponent(title)}` : ''}${resuming ? `${title ? '&' : '?'}resume=1` : ''}`, ['textures', token]);
+      socket = ws;
+      ws.binaryType = 'arraybuffer';
+      if (!resuming) setStatus('Connecting to the radio server…');
+      const rec = recorder;
+      ws.onmessage = e => {
+        let m; try { m = JSON.parse(e.data); } catch { return; }
+        if (m.type === 'live') {
+          rec.start(1000);
+          attempts = 0; droppedAt = 0;
+          live(true, m.resumed ? 'Reconnected. You’re live again.' : 'You’re live.');
+        }
+        if (m.type === 'retry') { /* the server asks us to reconnect; onclose does it */ }
       };
-      recorder.ondataavailable = async e => {
-        if (!e.data.size || socket.readyState !== 1) return;
-        socket.send(await e.data.arrayBuffer());
+      rec.ondataavailable = async e => {
+        if (!e.data.size || ws.readyState !== 1 || socket !== ws) return;
+        ws.send(await e.data.arrayBuffer());
         sent += e.data.size;
       };
-      socket.onclose = e => {
-        if (recorder?.state === 'recording') recorder.stop();
-        live(false, ending ? 'Broadcast ended. The recording will appear in Recent mixes as a draft.' : (e.reason || 'The connection to the radio server closed.'), !ending && e.code !== 1000);
+      ws.onclose = e => {
+        if (socket !== ws) return;
+        if (rec.state === 'recording') rec.stop();
+        // Finished on purpose, refused (signed out, no permission, someone else on air), or ended by the server: stop.
+        const final = ending || e.code === 1000 || (e.code >= 4400 && e.code < 4600);
+        if (final) {
+          keepAwake(false);
+          live(false, ending ? 'Broadcast ended. The recording will appear in Recent mixes as a draft.' : (e.reason || 'The connection to the radio server closed.'), !ending && e.code !== 1000);
+          return;
+        }
+        // Dropped: listeners hear the standby loop; try again with short waits, then every 10 s, for up to ~2 min.
+        if (!droppedAt) droppedAt = Date.now();
+        if (Date.now() - droppedAt > GIVE_UP_MS) {
+          keepAwake(false);
+          live(false, 'Couldn’t reconnect in time, so the show has ended. Press Go live to start again. Your recording is kept.', true);
+          return;
+        }
+        const wait = [1000, 2000, 3000, 5000][attempts] ?? 10_000;
+        attempts++;
+        reconnecting(`Connection lost. Listeners hear the standby loop. Reconnecting${attempts > 1 ? ` (try ${attempts})` : ''}…`);
+        retryTimer = setTimeout(() => connect(true), navigator.onLine === false ? 10_000 : wait);
       };
     }
+    // Back online: don't wait for the next try.
+    window.addEventListener('online', () => { if (droppedAt && !ending) connect(true); });
+    function reconnecting(text) {
+      $('gl-start').disabled = true; $('gl-stop').disabled = false; $('gl-device').disabled = true;
+      clearInterval(tick);
+      setStatus(text, true);
+    }
+    // Keep the screen (and so the laptop) awake while live, where the browser allows it.
+    let wakeLock = null;
+    async function keepAwake(on) {
+      try {
+        if (on && 'wakeLock' in navigator && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+        if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+      } catch { /* not allowed here; fine */ }
+    }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && $('gl-stop') && !$('gl-stop').disabled) keepAwake(true); });
 
     function live(on, text, warn = false) {
       $('gl-start').disabled = on; $('gl-stop').disabled = !on; $('gl-device').disabled = on;
@@ -143,6 +200,7 @@
 
     function stop(silent = false) {
       ending = true;
+      if (droppedAt) { clearTimeout(retryTimer); droppedAt = 0; keepAwake(false); live(false, 'Stopped while reconnecting. The show ends on the server shortly; the recording is kept.'); }
       if (recorder?.state === 'recording') recorder.stop();
       if (socket && socket.readyState === 1) { setTimeout(() => socket.send('end'), 300); }
       if (!silent && local) live(false, 'Test finished.');

@@ -142,8 +142,9 @@ try {
       during.cache = r1.headers.get('cache-control');
     }
   }
-  ok('players show "show title · DJ" while live', liveTitle === 'Test session · Local DJ', `(got "${liveTitle}")`);
-  ok('status: live from the browser, with title and DJ', during.live && during.source === 'browser' && during.title === 'Test session' && during.dj === 'Local DJ', JSON.stringify(during));
+  const today = new Date().toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi'}).toUpperCase();
+  ok('players show "TEXTURES · date · title" while live (never an email)', liveTitle === `TEXTURES · ${today} · Test session`, `(got "${liveTitle}")`);
+  ok('status: live from the browser, with title and DJ', during.live && during.source === 'browser' && during.title === `TEXTURES · ${today} · Test session` && during.dj === 'Local DJ', JSON.stringify(during));
   ok('status counts both streams, not the data-saver encoder', during.listeners === 2, `(got ${during.listeners})`);
   ok('status is cacheable and answers 304 when unchanged', /max-age=1/.test(during.cache) && notModified === 304, `(${during.cache}, ${notModified})`);
   await sleep(1500);
@@ -167,7 +168,7 @@ try {
   await waitFor(async () => !!(await listed('/live')));
   await sleep(1000);
   execFileSync('curl', ['-fsS', '-o', '/dev/null', '-u', `source:${PW}`, `http://127.0.0.1:${ICE}/admin/metadata?mount=/live&mode=updinfo&song=Butt%20show`]);
-  ok('a BUTT show appears in status', await waitFor(async () => { const s = await relayStatus(); return s.live && s.source === 'butt' && s.title === 'Butt show'; }), JSON.stringify(await relayStatus()));
+  ok('a BUTT show appears in status', await waitFor(async () => { const s = await relayStatus(); return s.live && s.source === 'butt' && s.title === `TEXTURES · ${today} · Butt show`; }), JSON.stringify(await relayStatus()));
   const ws2 = new WebSocket(`ws://127.0.0.1:${RELAY}/live`, ['textures', 'test-token']);
   const c2 = await new Promise(r => ws2.addEventListener('close', e => r(e)));
   ok('Go live is refused politely while BUTT is on air', c2.code === 4409 && /BUTT/.test(c2.reason), `(${c2.code} ${c2.reason})`);

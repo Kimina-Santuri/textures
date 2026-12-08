@@ -24,7 +24,7 @@ const source = path.join(tmp, 'browser.webm');
 execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=220:duration=6', '-f', 'lavfi', '-i', 'sine=frequency=330:duration=6', '-filter_complex', 'amerge=inputs=2', '-c:a', 'libopus', '-b:a', '192k', source]);
 
 const relay = spawn(process.execPath, [path.join(here, '../server/relay/relay.mjs')], {
-  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: ''},
+  env: {...process.env, PORT: String(PORT), DEV_TOKEN: 'test-token', OUTPUT_FILE: path.join(tmp, 'live.mp3'), RECORD_DIR: path.join(tmp, 'rec'), SUPABASE_URL: '', ICECAST_URL: '', RESUME_MS: '2500'},
   stdio: ['ignore', 'pipe', 'pipe'],
 });
 let relayLog = '';
@@ -83,14 +83,49 @@ try {
   const stop = await fetch(`${base}/stop`, {method: 'POST'});
   ok('only an admin can stop a broadcast', stop.status === 403);
 
-  // A dropped connection (laptop lid shut, network gone) also ends the broadcast and keeps the recording.
+  const recs = () => fs.readdirSync(path.join(tmp, 'rec')).filter(f => f.endsWith('.mp3')).map(f => path.join(tmp, 'rec', f));
+  // A short drop (Wi-Fi blip): the show is held, Go live reconnects, and it carries on as one show and one recording.
+  const before = recs().length;
+  const r1 = connect('test-token', 'Resume test');
+  const r1live = await r1.live;
+  for (let at = 0; at < bytes.length / 2; at += 8192) { r1.ws.send(bytes.subarray(at, at + 8192)); await sleep(5); }
+  r1.ws.close();
+  await sleep(400);
+  const heldStatus = await (await fetch(`${base}/status`)).json();
+  ok('a dropped connection holds the show (still live, reconnecting)', heldStatus.live === true && heldStatus.reconnecting === true, JSON.stringify(heldStatus));
+  const other = connect('test-token');
+  const r2live = await other.live;
+  ok('reconnecting carries on the same show', r2live.resumed === true && r2live.since === r1live.since, JSON.stringify(r2live));
+  ok('…and it is no longer marked as reconnecting', !(await (await fetch(`${base}/status`)).json()).reconnecting);
+  for (let at = 0; at < bytes.length; at += 8192) { other.ws.send(bytes.subarray(at, at + 8192)); await sleep(5); }
+  other.ws.send('end');
+  await other.closed;
+  for (let i = 0; i < 50 && (await (await fetch(`${base}/status`)).json()).live; i++) await sleep(100);
+  const joined = recs().filter(f => !rec.includes(f));
+  ok('…with one recording joined from both parts', recs().length === before + 1 && joined.length === 1 && probe(joined[0]) > 8 && probe(joined[0]) < 10, `(${recs().length - before} new, ${joined[0] ? probe(joined[0]).toFixed(1) : '-'} s)`);
+  ok('…and no part files left behind', !recs().some(f => /-part\d+\.mp3$/.test(f)));
+
+  // The laptop noticed the drop first: its reconnection (resume=1) takes over a show the server still thinks is live.
+  const t1 = connect('test-token', 'Takeover test');
+  const t1live = await t1.live;
+  for (let at = 0; at < bytes.length / 2; at += 8192) { t1.ws.send(bytes.subarray(at, at + 8192)); await sleep(5); }
+  const t2 = new WebSocket(`ws://127.0.0.1:${PORT}/live?title=Takeover%20test&resume=1`, ['textures', 'test-token']);
+  const t2live = await new Promise(r => t2.addEventListener('message', e => { try { const m = JSON.parse(e.data); if (m.type === 'live') r(m); } catch {} }));
+  ok('a reconnection from the same person takes over the show', t2live.resumed === true && t2live.since === t1live.since);
+  t2.send('end');
+  for (let i = 0; i < 50 && (await (await fetch(`${base}/status`)).json()).live; i++) await sleep(100);
+  ok('…and the show then ends normally', (await (await fetch(`${base}/status`)).json()).live === false);
+  try { t1.ws.close(); } catch {}
+  await sleep(300);
+
+  // A long drop (lid shut, no reconnection): after the hold the show ends and its recording is kept.
   const c = connect('test-token');
   await c.live;
   for (let at = 0; at < bytes.length / 2; at += 8192) { c.ws.send(bytes.subarray(at, at + 8192)); await sleep(5); }
   c.ws.close();
-  for (let i = 0; i < 50 && (await (await fetch(`${base}/status`)).json()).live; i++) await sleep(100);
-  ok('a dropped connection ends the broadcast', (await (await fetch(`${base}/status`)).json()).live === false);
-  ok('…and its recording is kept', fs.readdirSync(path.join(tmp, 'rec')).filter(f => f.endsWith('.mp3')).length === 2);
+  for (let i = 0; i < 60 && (await (await fetch(`${base}/status`)).json()).live; i++) await sleep(100);
+  ok('without a reconnection the show ends after the hold', (await (await fetch(`${base}/status`)).json()).live === false);
+  ok('…and its recording is kept', recs().length === before + 3);
 
   // Safari's MediaRecorder sends fragmented MP4 with AAC instead of WebM; the relay must take that too.
   const safari = path.join(tmp, 'safari.mp4');

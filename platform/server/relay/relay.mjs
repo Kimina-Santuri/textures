@@ -30,6 +30,9 @@ const HOST = env.HOST || '127.0.0.1';                 // behind Caddy/HTTPS on t
 const ICECAST_URL = env.ICECAST_URL || '';            // icecast://source:PASSWORD@127.0.0.1:8000/live
 const OUTPUT_FILE = env.OUTPUT_FILE || '';            // tests / dry runs: write the MP3 stream here instead
 const RECORD_DIR = env.RECORD_DIR || path.resolve('recordings');
+// A dropped browser connection holds the show this long (listeners hear the standby loop) so Go live can reconnect
+// and carry on as the same broadcast, with one recording. 0 turns it off.
+const RESUME_MS = Number(env.RESUME_MS ?? 120_000);
 const STREAM_KBPS = Number(env.STREAM_KBPS || 128);
 const RECORD_KBPS = Number(env.RECORD_KBPS || 192);
 const ALLOWED_ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -49,7 +52,7 @@ if (dev && !DEV_TOKEN) console.warn('relay: local mode without DEV_TOKEN; all br
 fs.mkdirSync(RECORD_DIR, {recursive: true});
 
 const log = (...a) => console.log(new Date().toISOString(), ...a);
-let current = null;   // {user, title, since, ffmpeg, socket, recordPath, broadcastId, stats}
+let current = null;   // {user, title, since, ffmpeg, socket, recordPath, parts, broadcastId, stats, held}
 let external = null;  // a BUTT show seen on Icecast: {title, since, broadcastId, stats}
 const newStats = () => ({peak: 0, sum: 0, n: 0});
 const average = st => (st.n ? Math.round(st.sum / st.n) : 0);
@@ -141,6 +144,36 @@ async function setNowPlaying(text, mine) {
   return false;
 }
 
+// Stop an encoder and wait for it; an encoder that has already exited reports its exit code straight away.
+function stopEncoder(ff) {
+  if (ff.exitCode !== null || ff.signalCode) return Promise.resolve(ff.exitCode ?? -1);
+  ff.stdin.end();
+  return new Promise(resolve => {
+    const t = setTimeout(() => { ff.kill('SIGKILL'); resolve(-1); }, 15_000);
+    ff.on('close', c => { clearTimeout(t); resolve(c); });
+  });
+}
+// A show that reconnected was recorded in parts; MP3 frames join end to end into the first part's file.
+function joinParts(b) {
+  const extra = (b.parts || []).slice(1).filter(f => fs.existsSync(f));
+  if (!extra.length) return;
+  try {
+    for (const f of extra) { fs.appendFileSync(b.recordPath, fs.readFileSync(f)); fs.rmSync(f, {force: true}); }
+    log(`recording joined from ${extra.length + 1} parts`);
+  } catch (e) { log('could not join recording parts:', e.message); }
+}
+// The browser's connection dropped: end this encoder (listeners fall back to the standby loop) but keep the show.
+function hold(mine, why) {
+  if (current !== mine || mine.held) return;
+  if (!RESUME_MS) return finish(why);
+  mine.held = {since: Date.now(), timer: setTimeout(() => { if (current === mine) { log('no reconnection in time'); finish('lost'); } }, RESUME_MS)};
+  mine.socket = null;
+  lastRelayEnd = Date.now();
+  stopEncoder(mine.ffmpeg);
+  log(`connection lost (${why}); holding the show for ${Math.round(RESUME_MS / 1000)} s`);
+  refresh();
+}
+
 async function finish(reason) {
   const b = current;
   if (!b) return;
@@ -149,13 +182,11 @@ async function finish(reason) {
   refresh();
   log(`broadcast ended (${reason}) by ${b.user.email}`);
   log(`broadcast stats: peak ${b.stats.peak}, average ${average(b.stats)} listeners`);
-  b.ffmpeg.stdin.end();
-  const code = await new Promise(resolve => {
-    const t = setTimeout(() => { b.ffmpeg.kill('SIGKILL'); resolve(-1); }, 15_000);
-    b.ffmpeg.on('close', c => { clearTimeout(t); resolve(c); });
-  });
-  log(`encoder closed (${code})`);
-  if (b.socket.readyState === 1) b.socket.close(1000, reason === 'stopped' ? 'An admin ended the broadcast' : 'Broadcast ended');
+  clearTimeout(b.held?.timer);
+  const code = b.held ? null : await stopEncoder(b.ffmpeg);
+  log(`encoder closed (${code ?? 'already stopped'})`);
+  if (b.socket && b.socket.readyState === 1) b.socket.close(1000, reason === 'stopped' ? 'An admin ended the broadcast' : 'Broadcast ended');
+  joinParts(b);
   await db('station?id=eq.1', {method: 'PATCH', body: {live: false}, prefer: 'return=minimal'}).catch(e => log(e.message));
 
   // Keep the recording: upload to R2 and add it as a draft mix for staff to check and publish.
@@ -174,7 +205,7 @@ async function finish(reason) {
     } catch (e) { log('recording upload failed; kept on disk:', b.recordPath, e.message); }
   }
   if (b.broadcastId) {
-    await db(`broadcasts?id=eq.${b.broadcastId}`, {method: 'PATCH', prefer: 'return=minimal', body: {ended_at: new Date().toISOString(), status: code === 0 ? (reason === 'stopped' ? 'stopped' : 'ended') : 'failed', recording_url: recordingUrl, mix_id: mixId, peak_listeners: b.stats.peak, avg_listeners: average(b.stats)}}).catch(e => log(e.message));
+    await db(`broadcasts?id=eq.${b.broadcastId}`, {method: 'PATCH', prefer: 'return=minimal', body: {ended_at: new Date().toISOString(), status: reason === 'stopped' ? 'stopped' : (code === 0 || code === null) ? 'ended' : 'failed', recording_url: recordingUrl, mix_id: mixId, peak_listeners: b.stats.peak, avg_listeners: average(b.stats)}}).catch(e => log(e.message));
   }
 }
 
@@ -208,7 +239,7 @@ function refresh() {
   const count = live ? Math.max(0, (live.listeners || 0) - (lite ? 1 : 0) + (lite?.listeners || 0)) : 0;
   const show = current || external;
   snapshot = show
-    ? {live: true, source: current ? 'browser' : 'butt', since: new Date(show.since).toISOString(), title: stationTitle(show.title, show.since), dj: current?.user.name || '', listeners: count}
+    ? {live: true, source: current ? 'browser' : 'butt', since: new Date(show.since).toISOString(), title: stationTitle(show.title, show.since), dj: current?.user.name || '', listeners: count, ...(current?.held ? {reconnecting: true} : {})}
     : {live: false, source: null, since: null, title: '', dj: '', listeners: 0};
   etag = `"${crypto.createHash('sha1').update(JSON.stringify(snapshot)).digest('base64url').slice(0, 16)}"`;
   return {live, lite, count};
@@ -296,33 +327,75 @@ wss.on('connection', async (ws, req, token, url) => {
   if (!who) return refuse(4401, 'Please sign in again.');
   if (!mayBroadcast(who)) return refuse(4403, 'Your account can’t go live. Ask an admin for the broadcaster role.');
   if (!ICECAST_URL && !OUTPUT_FILE) return refuse(4503, 'The radio server isn’t set up yet.');
+  // Reconnecting after a drop: the same person carries on with the held show.
+  // The laptop often notices a drop before the server does: a reconnection from the same person takes over.
+  if (current && !current.held && current.user.id === who.id && url.searchParams.get('resume') === '1') hold(current, 'replaced by a reconnection');
+  if (current?.held && current.user.id === who.id) return resume(current, ws);
+  if (current?.held) return refuse(4409, `${current.user.name || 'Someone'}’s show is reconnecting.`);
   if (current) return refuse(4409, `${current.user.name || 'Someone'} is live right now.`);
   if (external) return refuse(4409, `A show is live from BUTT right now${external.title ? ` (${external.title})` : ''}.`);
 
   const since = Date.now();
   const title = (url.searchParams.get('title') || '').slice(0, 120);
   const recordPath = path.join(RECORD_DIR, `textures-${new Date(since).toISOString().replace(/[:.]/g, '-')}.mp3`);
-  current = {user: who, title, since, ws, socket: ws, recordPath, ffmpeg: startEncoder(recordPath, title), broadcastId: null, stats: newStats()};
+  current = {user: who, title, since, socket: null, recordPath, parts: [], ffmpeg: null, broadcastId: null, stats: newStats(), held: null};
   const mine = current;
-  refresh();
   log(`broadcast started by ${who.email}${title ? ` — ${title}` : ''}`);
-  setNowPlaying(nowPlayingText(title), mine);
-  mine.ffmpeg.on('close', code => { if (current === mine) { log(`encoder stopped (${code})`); finish('encoder'); } });
   db('station?id=eq.1', {method: 'PATCH', body: {live: true}, prefer: 'return=minimal'}).catch(e => log(e.message));
   db('broadcasts', {method: 'POST', prefer: 'return=representation', body: [{started_by: who.id, title, source: 'browser'}]}).then(r => { mine.broadcastId = r?.[0]?.id || null; }).catch(e => log(e.message));
-  ws.send(JSON.stringify({type: 'live', since: new Date(since).toISOString()}));
+  attach(mine, ws, recordPath);
+});
+
+// Give a show a (new) browser connection and encoder. The first part records to recordPath, later parts beside it.
+function attach(mine, ws, partPath) {
+  mine.parts.push(partPath);
+  mine.socket = ws;
+  mine.held = null;
+  const ff = startEncoder(partPath, mine.title);
+  mine.ffmpeg = ff;
+  const startedAt = Date.now();
+  refresh();
+  setNowPlaying(nowPlayingText(mine.title, mine.since), mine);
+  ff.on('close', code => {
+    if (current !== mine || mine.ffmpeg !== ff || mine.held) return;
+    log(`encoder stopped (${code})`);
+    // Right after a reconnect the stream server may still be releasing the old connection: hold and let Go live retry.
+    if (Date.now() - startedAt < 15_000 && mine.parts.length > 1) { if (ws.readyState === 1) ws.send(JSON.stringify({type: 'retry'})); hold(mine, 'encoder'); ws.close(4000, 'Retrying'); return; }
+    finish('encoder');
+  });
+  ws.send(JSON.stringify({type: 'live', since: new Date(mine.since).toISOString(), resumed: mine.parts.length > 1}));
 
   let queued = 0;
   ws.on('message', (data, isBinary) => {
-    if (current !== mine) return;
+    if (current !== mine || mine.socket !== ws) return;
     if (!isBinary) { if (String(data) === 'end') finish('ended'); return; }
     // If ffmpeg can't keep up, buffer a little; past the limit the broadcast ends instead of eating memory.
     queued += data.length;
-    const ok = mine.ffmpeg.stdin.write(data, () => { queued -= data.length; });
+    const ok = ff.stdin.write(data, () => { queued -= data.length; });
     if (!ok && queued > MAX_BUFFER_BYTES) { log('encoder backlog too large; ending'); finish('backlog'); }
   });
-  ws.on('close', () => { if (current === mine) finish('ended'); });
-});
+  // Heartbeat: a connection that stops answering for ~30 s counts as dropped (instead of waiting for TCP to notice).
+  let alive = true;
+  ws.on('pong', () => { alive = true; });
+  const beat = setInterval(() => {
+    if (ws.readyState !== 1) return clearInterval(beat);
+    if (!alive) { log('browser stopped answering'); clearInterval(beat); return ws.terminate(); }
+    alive = false;
+    try { ws.ping(); } catch { /* closing */ }
+  }, 15_000);
+  ws.on('close', (code, reason) => {
+    clearInterval(beat);
+    if (current !== mine || mine.socket !== ws) return;
+    hold(mine, `browser closed ${code}${reason?.length ? ` ${String(reason).slice(0, 60)}` : ''}`);
+  });
+}
+function resume(mine, ws) {
+  const away = Math.round((Date.now() - mine.held.since) / 1000);
+  clearTimeout(mine.held.timer);
+  const base = mine.recordPath.replace(/\.mp3$/, '');
+  log(`reconnected after ${away} s; carrying on`);
+  attach(mine, ws, `${base}-part${mine.parts.length + 1}.mp3`);
+}
 
 tick();
 setInterval(tick, POLL_MS).unref();

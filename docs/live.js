@@ -53,7 +53,7 @@
     $('state').classList.toggle('on', !!s.live);
     $('statetext').textContent = s.live ? 'Live now' : 'Off air';
     $('title').textContent = s.live ? stationTitle(s.title, s.since) : 'Textures';
-    $('sub').textContent = s.live ? (djName(s.dj) ? `with ${djName(s.dj)}` : 'Live from Nairobi') : 'Back on Tuesday at 19:00 EAT. Press Listen live for the standby loop.';
+    $('sub').textContent = s.live ? (s.reconnecting ? 'Back in a moment: the host is reconnecting. Keep listening.' : djName(s.dj) ? `with ${djName(s.dj)}` : 'Live from Nairobi') : 'Back on Tuesday at 19:00 EAT. Press Listen live for the standby loop.';
     const n = Number(s.listeners) || 0;
     $('count').textContent = s.live ? String(n) : '–';
     $('countlabel').textContent = s.live ? (n === 1 ? 'person listening' : 'listening now') : 'off air';
