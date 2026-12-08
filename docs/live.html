@@ -9,12 +9,12 @@
 <meta name="theme-color" content="#000000">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='black'/%3E%3Cpath d='M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4' fill='none' stroke='white' stroke-width='2.2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="site.css?v=b13ebfc44a">
-<link rel="stylesheet" href="live.css?v=a7ea4d26f8">
+<link rel="stylesheet" href="live.css?v=73cc20252d">
 </head>
 <body class="livepage">
 <header class="live-top">
   <a class="wordmark" href="./">textures<sup>*</sup></a>
-  <nav aria-label="Pages"><a href="./">Home</a><a href="#gallery">Gallery</a></nav>
+  <nav aria-label="Pages"><a href="./">Home</a></nav>
 </header>
 
 <main>
@@ -23,8 +23,9 @@
     <h1 id="title">Textures</h1>
     <p class="sub" id="sub"></p>
     <div class="controls">
-      <button class="bigplay" id="play" type="button" aria-label="Play the live stream">
+      <button class="listen" id="play" type="button">
         <svg id="playicon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
+        <span id="playtext">Listen live</span>
       </button>
       <div class="count"><b id="count">–</b><span id="countlabel">listening now</span></div>
     </div>
@@ -35,14 +36,12 @@
     <p class="hint" id="hint"></p>
   </section>
 
-  <section class="block gallery" id="gallery"><h2>Gallery</h2><div id="gallery-list"><p class="empty">Loading photos…</p></div></section>
 </main>
 <footer class="foot"><span>© Textures, Nairobi</span><a href="admin/">Staff</a></footer>
 
-<dialog class="viewer" id="viewer"><img id="viewer-img" alt=""><p><span id="viewer-cap"></span><button type="button" id="viewer-close">Close</button></p></dialog>
 
 <script src="config.js?v=a29382a023"></script>
 <script src="textures-api.js?v=407aacd41d"></script>
-<script src="live.js?v=6980c1dce6"></script>
+<script src="live.js?v=7c8c4d35a8"></script>
 </body>
 </html>
