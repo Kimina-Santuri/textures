@@ -25,7 +25,7 @@
   // ---------------------------------------------------------------- content
   async function render() {
     let d;
-    try { d = await api.load(); } catch (e) { $('featured').innerHTML = `<p class="empty">Couldn’t load the programme right now. ${esc(e.message)}</p>`; return; }
+    try { d = await api.load(); } catch (e) { if ($('featured')) $('featured').innerHTML = `<p class="empty">Couldn’t load the programme right now. ${esc(e.message)}</p>`; return; }
     const st = d.station || {};
     if (st.tagline) $('tagline').textContent = st.tagline;
     if (st.hours) $('hours').textContent = st.hours;
@@ -34,7 +34,7 @@
 
     const upcoming = d.shows.filter(s => !s.date || s.date >= today);
     const feat = upcoming.find(s => s.featured) || upcoming[0] || d.shows.find(s => s.featured);
-    $('featured').innerHTML = feat ? `<div class="feature">
+    if ($('featured')) $('featured').innerHTML = feat ? `<div class="feature">
         <div class="art">${picture(img(feat.poster), `Poster for ${feat.title}`)}</div>
         <div class="info">
           <span class="kicker">${feat.date === today ? 'Tonight' : 'Next on Textures'}</span>
@@ -45,24 +45,24 @@
           <div class="tags">${tags(feat.tags).map(t => `<span>${esc(t)}</span>`).join('')}</div>
         </div></div>` : '<p class="empty">The next show will be announced soon.</p>';
 
-    $('schedule-list').innerHTML = upcoming.length ? `<ol class="schedule">${upcoming.map(s => `<li>
+    if ($('schedule-list')) $('schedule-list').innerHTML = upcoming.length ? `<ol class="schedule">${upcoming.map(s => `<li>
         <span class="d">${esc(day(s.date))}</span><span class="t">${esc(s.start || '19:00')}–${esc(s.end || '22:00')}</span>
         <span class="ti">${esc(s.title)}<small>${esc(s.artist)}</small></span><span class="tg">${esc(tags(s.tags).slice(0, 2).join(' / '))}</span></li>`).join('')}</ol>`
       : '<p class="empty">No upcoming shows listed yet.</p>';
 
-    $('mix-list').innerHTML = d.mixes.length ? `<div class="tiles">${d.mixes.map(m => `<article class="tile">
+    if ($('mix-list')) $('mix-list').innerHTML = d.mixes.length ? `<div class="tiles">${d.mixes.map(m => `<article class="tile">
         <div class="pic">${picture(img(m.artwork), '')}</div>
         ${m.audioUrl ? `<button class="playmix" type="button" data-mix="${esc(m.id)}" aria-label="Play ${esc(m.title)}"><svg viewBox="0 0 24 24" aria-hidden="true">${PLAY}</svg></button>` : ''}
         <div class="cap"><h3>${esc(m.title)}</h3><p>${esc(m.artist)}${m.duration ? ` · ${esc(m.duration)}` : ''}</p><p>${esc(day(m.date, {day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></article>`).join('')}</div>`
       : '<p class="empty">Recordings of past shows will appear here.</p>';
     mixes = new Map(d.mixes.map(m => [m.id, m]));
 
-    $('artist-list').innerHTML = d.artists.length ? `<div class="tiles">${d.artists.map(a => `<article class="tile">
+    if ($('artist-list')) $('artist-list').innerHTML = d.artists.length ? `<div class="tiles">${d.artists.map(a => `<article class="tile">
         <div class="pic">${picture(img(a.photo), a.name)}</div>
         <div class="cap"><h3>${esc(a.name)}</h3><p>${esc(a.role)}</p><p>${esc(a.location)}</p>${link(a.website) ? `<a class="more" href="${esc(link(a.website))}" rel="noopener" target="_blank">Website</a>` : ''}</div></article>`).join('')}</div>`
       : '<p class="empty">The roster is coming soon.</p>';
 
-    $('gallery-list').innerHTML = d.gallery.length ? `<div class="tiles">${d.gallery.map((g, i) => `<figure class="tile" style="margin:0 -1px -1px 0">
+    if ($('gallery-list')) $('gallery-list').innerHTML = d.gallery.length ? `<div class="tiles">${d.gallery.map((g, i) => `<figure class="tile" style="margin:0 -1px -1px 0">
         <div class="pic"><button type="button" data-photo="${i}" aria-label="Open photo: ${esc(g.caption)}">${picture(img(g.thumb) || img(g.image), g.caption)}</button></div>
         <figcaption class="cap"><h3>${esc(g.caption)}</h3><p>${esc(g.place)}${g.date ? ` · ${esc(day(g.date, {month: 'short', year: 'numeric'}))}` : ''}</p></figcaption></figure>`).join('')}</div>`
       : '<p class="empty">Photos from the sessions will appear here.</p>';
@@ -84,8 +84,8 @@
     const m = e.target.closest('[data-mix]');
     if (m) playMix(mixes.get(m.dataset.mix));
   });
-  $('viewer-close').addEventListener('click', () => $('viewer').close());
-  $('viewer').addEventListener('click', e => { if (e.target === $('viewer')) $('viewer').close(); });
+  if ($('viewer')) $('viewer-close').addEventListener('click', () => $('viewer').close());
+  if ($('viewer')) $('viewer').addEventListener('click', e => { if (e.target === $('viewer')) $('viewer').close(); });
 
   // ---------------------------------------------------------------- player (live stream or a mix)
   const audio = new Audio();

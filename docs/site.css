@@ -113,3 +113,5 @@ dialog.viewer button { background: none; border: 1px solid #fff; color: #fff; cu
 .hero .wordmark, .hero .top nav a, .hero .tagline { text-shadow: 0 1px 12px rgba(0,0,0,.35); }
 @media (max-width: 640px) { .hero { min-height: 64vh; } .strips { gap: 1px; } }
 @media (prefers-reduced-motion: reduce) { .strip, .strip.back, .strip img { transition: none; } }
+/* 2026-12-08: shows, mixes, artists and gallery are off the home page for now: the header fills the screen. */
+.hero { min-height: calc(100svh - var(--bar)); }
