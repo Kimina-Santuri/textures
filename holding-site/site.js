@@ -131,11 +131,11 @@
     if (!m?.audioUrl) return;
     // A mix pauses and resumes where it was (the live stream always restarts at "now").
     if (mode === m.id && !audio.paused) { audio.pause(); icon(false); return; }
-    if (mode !== m.id || audio.getAttribute('src') !== m.audioUrl) { mode = m.id; audio.src = m.audioUrl; }
+    if (mode !== m.id || audio.getAttribute('src') !== m.audioUrl) { mode = m.id; audio.src = m.audioUrl; api.count?.('play', `mix:${m.id}`); }
     audio.play().then(() => icon(true)).catch(() => {});
     paintBar();
   }
-  $('play').addEventListener('click', () => { if (!audio.paused) { if (mode === 'live') stop(); else { audio.pause(); icon(false); } } else if (mode !== 'live' && mixes.get(mode)) playMix(mixes.get(mode)); else playLive(); });
+  $('play').addEventListener('click', () => { if (!audio.paused) { if (mode === 'live') stop(); else { audio.pause(); icon(false); } } else if (mode !== 'live' && mixes.get(mode)) playMix(mixes.get(mode)); else { api.count?.('play', status.live ? 'live' : 'offair'); playLive(); } });
   if ($('heroplay')) $('heroplay').addEventListener('click', () => $('play').click());
   saver.addEventListener('change', () => {
     localStorage.setItem('textures-saver', saver.checked ? '1' : '0');

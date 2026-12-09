@@ -286,11 +286,22 @@ async function poll() {
 
   // Listener numbers for the show on air.
   const show = current || external;
-  if (show && live) { show.stats.n++; show.stats.sum += count; show.stats.peak = Math.max(show.stats.peak, count); }
+  if (show && live) { show.stats.n++; show.stats.sum += count; show.stats.peak = Math.max(show.stats.peak, count); notePeak(count); }
   refresh();
   // Not done: copying the now-playing text to /lite. Icecast 2.4.4 then held /live's old source for its 10 s
   // timeout after a show ended (blocking the next show and dropping data-saver listeners). /lite players show
   // "Textures (data saver)"; the website shows the title from /status for both streams.
+}
+// The editor's Overview: the most listeners seen in each hour on air (Nairobi time; migration 008). Written only when
+// an hour starts or its peak rises, so a show costs a handful of requests. (Off-air listeners sit on the hidden
+// /standby mount, which Icecast's public status doesn't report.)
+let hourPeak = {hour: '', max: -1};
+function notePeak(n) {
+  const hour = new Date().toLocaleString('en-CA', {timeZone: 'Africa/Nairobi', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit'});
+  if (hour !== hourPeak.hour) hourPeak = {hour, max: -1};
+  if (n <= hourPeak.max) return;
+  hourPeak.max = n;
+  db('rpc/listener_peak', {method: 'POST', prefer: 'return=minimal', body: {p_count: n}}).catch(e => log(e.message));
 }
 let polling = false;
 const tick = async () => { if (polling) return; polling = true; try { await poll(); } catch (e) { log('poll failed:', e.message); } polling = false; };

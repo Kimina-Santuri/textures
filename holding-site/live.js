@@ -40,7 +40,7 @@
     $('hint').textContent = 'Connecting…';
     audio.play().then(() => { icon(true); $('hint').textContent = ''; }).catch(() => { icon(false); $('hint').textContent = 'Couldn’t start the stream. Press the button to try again.'; });
   }
-  $('play').addEventListener('click', () => (audio.paused ? play() : stop()));
+  $('play').addEventListener('click', () => { if (audio.paused) { window.TexturesAPI?.count?.('play', onAir ? 'live' : 'offair'); play(); } else stop(); });
   saver.addEventListener('change', () => { localStorage.setItem('textures-saver', saver.checked ? '1' : '0'); if (!audio.paused) play(); });
   // A dropped mobile connection: try again a few times rather than going silent.
   let retries = 0;

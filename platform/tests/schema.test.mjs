@@ -128,5 +128,24 @@ await ok('journal: the public reads published pieces only; staff write; bad kind
   await as('anon', async () => { await assert.rejects(db.query(`update public.posts set title = 'x' where id = 'p1'`), /permission denied/); });
   await assert.rejects(db.query(`insert into public.posts (title, kind) values ('x', 'gossip')`), /check constraint/);
 });
+const sql8 = fs.readFileSync(path.join(here, '../supabase/migrations/008_stats.sql'), 'utf8');
+await ok('008 (site numbers) runs, twice', async () => { await db.exec(sql8); await db.exec(sql8); });
+await ok('site numbers: browsers add counts but can\'t read them; only staff read; only the server writes peaks', async () => {
+  await as('anon', async () => {
+    await db.query(`select public.count_hit('view', 'home')`); await db.query(`select public.count_hit('view', 'home')`);
+    await db.query(`select public.count_hit('nonsense', 'x')`);
+    await assert.rejects(db.query(`select count(*) from public.site_stats`), /permission denied/);
+    await assert.rejects(db.query(`insert into public.site_stats (day, kind, key, count) values (current_date, 'view', 'home', 999)`), /permission denied/);
+    await assert.rejects(db.query(`select public.listener_peak(500)`), /permission denied/);
+  });
+  await as('editor', async () => {
+    const r = (await db.query(`select kind, key, count from public.site_stats`)).rows;
+    assert.deepEqual(r, [{kind: 'view', key: 'home', count: 2}]);
+    await assert.rejects(db.query(`update public.site_stats set count = 0`), /permission denied/);
+  });
+  await db.exec(`set role service_role`);
+  try { await db.query(`select public.listener_peak(7)`); await db.query(`select public.listener_peak(3)`); } finally { await db.exec('reset role'); }
+  assert.equal((await db.query(`select count from public.site_stats where kind = 'peak'`)).rows[0].count, 7);
+});
 console.log(`Passed ${passed} database checks.`);
 await db.close();

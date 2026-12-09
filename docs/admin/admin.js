@@ -83,7 +83,7 @@
   // ---------------------------------------------------------------- state
   let me = null;
   let data = null;
-  let tab = 'shows';
+  let tab = 'overview';
   let editing = null;   // {kind, record}
 
   async function start() {
@@ -136,7 +136,7 @@
 
   // ---------------------------------------------------------------- main editor
   function tabsFor() {
-    const t = [...Object.entries(KINDS).map(([k, v]) => [k, v.label]), ['station', 'Station']];
+    const t = [['overview', 'Overview'], ...Object.entries(KINDS).map(([k, v]) => [k, v.label]), ['station', 'Station']];
     if (['broadcaster', 'admin'].includes(me.role)) t.push(['golive', 'Go live']);
     t.push(['recordings', 'Recordings']);
     t.push(['history', 'History']);
@@ -148,6 +148,7 @@
     app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { tab = b.dataset.tab; editing = null; draw(); });
     const pane = $('pane');
     if (KINDS[tab]) return listView(pane, tab);
+    if (tab === 'overview') return overviewView(pane);
     if (tab === 'station') return stationView(pane);
     if (tab === 'golive') {
       pane.innerHTML = `<div id="posterbox"></div><div id="golive"></div>${BUTT_HELP}`;
@@ -453,6 +454,98 @@
       state.textContent = `Adding ${m.title}… (a long mix takes a moment)`;
       try { await api.addStandbyTrack({url: m.audioUrl, title: m.title, artist: artistText(m)}); toast('Added.'); again(); } catch (err) { state.textContent = err.message; }
     };
+  }
+
+  // ---------------------------------------------------------------- overview: visits, listeners, plays, content
+  // Site numbers come from migration 008 (daily totals only, no personal data); listener numbers from the radio
+  // server (per show, and per hour on air).
+  async function overviewView(pane) {
+    pane.innerHTML = '<div class="pane-head"><h2>Overview</h2></div><p class="empty">Loading…</p>';
+    const [st, bc, lv] = await Promise.allSettled([api.stats(70), api.broadcasts(500), api.live()]);
+    if (tab !== 'overview') return;
+    const stats = st.status === 'fulfilled' ? st.value || [] : [];
+    const shows = bc.status === 'fulfilled' ? bc.value || [] : [];
+    const live = lv.status === 'fulfilled' ? lv.value : null;
+    const nbo = d => d.toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    const today = nbo(new Date());
+    const ago = n => nbo(new Date(Date.now() - n * 864e5));
+    const days = Array.from({length: 30}, (_, i) => ago(29 - i));
+    const sum = (kind, from, to = today, key) => stats.reduce((t, r) => t + (r.kind === kind && r.day >= from && r.day <= to && (key === undefined || r.key === key) ? r.count : 0), 0);
+    const byKey = (kind, from, pick = k => k) => { const m = new Map(); stats.forEach(r => { if (r.kind === kind && r.day >= from) { const k = pick(r.key); if (k) m.set(k, (m.get(k) || 0) + r.count); } }); return [...m].sort((a, b) => b[1] - a[1]); };
+    const n = v => Number(v || 0).toLocaleString('en-GB');
+    const change = (now, before) => !before ? (now ? '<small class="up">new</small>' : '') : `<small class="${now >= before ? 'up' : 'down'}">${now >= before ? '↑' : '↓'} ${Math.abs(Math.round((now - before) / before * 100))}% on the week before</small>`;
+    const bars = (list, total) => list.length ? `<ol class="obars">${list.map(([k, v]) => `<li><span>${k}</span><b>${n(v)}</b><i style="width:${Math.max(2, Math.round(v / (total || list[0][1]) * 100))}%"></i></li>`).join('')}</ol>` : '<p class="empty small">Nothing yet.</p>';
+    const mixName = id => { const m = (data.mixes || []).find(x => x.id === id); return m ? esc(m.title) : 'A removed mix'; };
+    const pageName = k => k.startsWith('journal:') ? '' : esc({home: 'Home', live: 'Live', mixes: 'Mixes', artists: 'Artists', gallery: 'Gallery', journal: 'Journal'}[k] || k);
+    const noStats = st.status === 'rejected';
+
+    // Visitors per day, last 30 days
+    const perDay = days.map(d => sum('visit', d, d));
+    const top = Math.max(1, ...perDay);
+    const chart = `<div class="ochart" role="img" aria-label="Visitors per day, last 30 days">${days.map((d, i) => `<span title="${esc(new Date(d + 'T12:00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}))}: ${perDay[i]} visitor${perDay[i] === 1 ? '' : 's'}" style="height:${Math.max(perDay[i] ? 4 : 1, Math.round(perDay[i] / top * 100))}%"></span>`).join('')}</div>
+      <div class="oaxis"><span>${esc(new Date(days[0] + 'T12:00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}))}</span><span>Today</span></div>`;
+
+    // Listening per hour on air (most listeners seen in each hour, last 30 days)
+    const hours = new Map();
+    stats.forEach(r => { if (r.kind === 'peak' && r.day >= days[0]) hours.set(r.key, Math.max(hours.get(r.key) || 0, r.count)); });
+    const hourList = [...hours].sort((a, b) => a[0].localeCompare(b[0]));
+    const hourTop = Math.max(1, ...hourList.map(h => h[1]));
+
+    // Shows
+    const done = shows.filter(r => r.ended_at);
+    const mins = r => Math.max(0, (new Date(r.ended_at) - new Date(r.started_at)) / 60000);
+    const hoursOnAir = done.reduce((t, r) => t + mins(r), 0) / 60;
+    const best = shows.reduce((b, r) => (r.peak_listeners || 0) > (b?.peak_listeners || 0) ? r : b, null);
+    const when = t => new Date(t).toLocaleDateString('en-GB', {timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short'});
+
+    // Content
+    const c = k => (data[k] || []);
+    const pub = k => c(k).filter(r => r.published !== false).length;
+    const drafts = k => c(k).length - pub(k);
+    const upcoming = c('shows').filter(r => r.date && r.date >= today && r.published !== false).length;
+
+    const v7 = sum('visit', ago(6)), v7b = sum('visit', ago(13), ago(7));
+    const p7 = sum('play', ago(6)), p7b = sum('play', ago(13), ago(7));
+    const phone = sum('device', days[0], today, 'phone'), computer = sum('device', days[0], today, 'computer');
+    const reads = byKey('view', days[0], k => k.startsWith('journal:') ? k.slice(8) : '').map(([id, v]) => [esc((c('posts').find(p => p.id === id) || {}).title || 'A removed piece'), v]);
+    const played = byKey('play', days[0], k => k.startsWith('mix:') ? k.slice(4) : '').slice(0, 8).map(([id, v]) => [`${mixName(id)}<em>${n(sum('download', days[0], today, 'mix:' + id))} downloads</em>`, v]);
+
+    pane.innerHTML = `<div class="pane-head"><h2>Overview</h2><button class="btn small" id="orefresh">Refresh</button></div>
+      ${noStats ? `<div class="msg">Visits and plays aren’t being counted yet: run <b>migration 008</b> (platform/supabase/migrations/008_stats.sql) in the Supabase SQL editor. Listener numbers and content below still work.</div>` : ''}
+      <div class="otiles">
+        <div class="otile ${live?.live ? 'onair' : ''}"><small>${live?.live ? 'On air now' : 'Off air'}</small><b>${live?.live ? n(live.listeners) : '–'}</b><span>${live?.live ? `listening${live.title ? ` · ${esc(live.title)}` : ''}` : 'Off-air music is playing'}</span></div>
+        <div class="otile"><small>Visitors today</small><b>${n(sum('visit', today))}</b><span>${n(sum('view', today))} pages opened</span></div>
+        <div class="otile"><small>Visitors, last 7 days</small><b>${n(v7)}</b><span>${change(v7, v7b)}</span></div>
+        <div class="otile"><small>Plays, last 7 days</small><b>${n(p7)}</b><span>${change(p7, p7b)}</span></div>
+        <div class="otile"><small>Most listeners at once</small><b>${n(best?.peak_listeners || 0)}</b><span>${best ? `${esc(best.title || 'A show')} · ${esc(when(best.started_at))}` : 'No shows yet'}</span></div>
+      </div>
+
+      <section class="osec"><h3>Visitors per day <small>last 30 days · ${n(sum('visit', days[0]))} visitors, ${n(sum('view', days[0]))} pages</small></h3>${chart}</section>
+
+      <div class="ogrid">
+        <section class="osec"><h3>Most visited pages <small>30 days</small></h3>${bars(byKey('view', days[0], pageName))}</section>
+        <section class="osec"><h3>Where visitors come from <small>30 days</small></h3>${bars(byKey('ref', days[0], k => esc(k === 'direct' ? 'Typed in, an app or a saved link' : k)).slice(0, 8))}
+          ${phone + computer ? `<p class="osplit"><span style="width:${Math.round(phone / (phone + computer) * 100)}%"></span></p><p class="ometa">${Math.round(phone / (phone + computer) * 100)}% on phones · ${Math.round(computer / (phone + computer) * 100)}% on computers</p>` : ''}</section>
+        <section class="osec"><h3>Most played <small>30 days</small></h3>${bars(played)}
+          <p class="ometa">Live stream pressed ${n(sum('play', days[0], today, 'live'))}× · off-air music ${n(sum('play', days[0], today, 'offair'))}×</p></section>
+        <section class="osec"><h3>Listeners by hour on air <small>most at once, 30 days</small></h3>${hourList.length ? `<div class="ohours">${hourList.map(([h, v]) => `<span title="${h}:00 · ${v} listening" style="height:${Math.max(4, Math.round(v / hourTop * 100))}%"><em>${v}</em><i>${h}</i></span>`).join('')}</div>` : '<p class="empty small">Shows from now on are counted hour by hour.</p>'}</section>
+      </div>
+
+      <section class="osec"><h3>Shows <small>${n(shows.length)} broadcast${shows.length === 1 ? '' : 's'} · ${hoursOnAir.toFixed(1)} hours on air · average peak ${n(done.length ? Math.round(done.reduce((t, r) => t + (r.peak_listeners || 0), 0) / done.length) : 0)}</small></h3>
+        ${shows.length ? `<table class="hist"><thead><tr><th>Date</th><th>Show</th><th>Length</th><th>Peak</th><th>Average</th></tr></thead><tbody>${shows.slice(0, 6).map(r => `<tr><td>${esc(when(r.started_at))}</td><td>${esc(r.title || 'Untitled')}</td><td>${r.ended_at ? `${Math.round(mins(r))} min` : 'on air'}</td><td>${n(r.peak_listeners)}</td><td>${n(r.avg_listeners)}</td></tr>`).join('')}</tbody></table><p class="ometa"><button class="switch" id="ohist">All shows in History →</button></p>` : '<p class="empty small">No shows yet.</p>'}</section>
+
+      <div class="ogrid">
+        ${reads.length ? `<section class="osec"><h3>Journal reads <small>30 days</small></h3>${bars(reads.slice(0, 8))}</section>` : ''}
+        <section class="osec"><h3>On the site</h3><ul class="ocount">
+          <li><b>${pub('mixes')}</b> mixes and tracks${drafts('mixes') ? ` <small>+ ${drafts('mixes')} draft</small>` : ''}</li>
+          <li><b>${pub('artists')}</b> artists${drafts('artists') ? ` <small>+ ${drafts('artists')} draft</small>` : ''}</li>
+          <li><b>${pub('gallery')}</b> photos</li>
+          <li><b>${pub('posts')}</b> journal pieces${drafts('posts') ? ` <small>+ ${drafts('posts')} draft</small>` : ''}</li>
+          <li><b>${upcoming}</b> upcoming show${upcoming === 1 ? '' : 's'} listed</li></ul></section>
+      </div>
+      <p class="ometa onote">Counting began on 9 Dec 2026. Only daily totals are kept: no cookies, no IP addresses, nothing personal. A visitor is one browser’s first visit of the day; staff pages aren’t counted. Listeners on the off-air music aren’t counted (the server doesn’t report them).</p>`;
+    $('orefresh').onclick = () => overviewView(pane);
+    if ($('ohist')) $('ohist').onclick = () => { tab = 'history'; draw(); };
   }
 
   async function historyView(pane) {

@@ -134,3 +134,34 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .wprev figure { margin: 1.2em 0; }
 .wprev img { max-width: 100%; height: auto; display: block; }
 .wprev figcaption { font-size: 13px; color: #6b6b6b; padding-top: 6px; }
+
+/* Overview tab */
+.otiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 0; border: 1px solid var(--line); margin-bottom: 22px; }
+.otile { padding: 14px 16px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+.otile small { display: block; font: 700 11px var(--head); text-transform: uppercase; letter-spacing: .1em; }
+.otile b { display: block; font: 700 40px/1.1 var(--head); margin: 6px 0 2px; }
+.otile span { color: var(--grey); font-size: 13px; }
+.otile.onair { background: var(--ink); color: var(--paper); }
+.otile.onair span { color: #ccc; }
+.up { color: #137333; font-size: 13px; } .down { color: #b3261e; font-size: 13px; }
+.osec { margin: 0 0 24px; }
+.osec h3 { margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .06em; }
+.osec h3 small { font: 400 13px system-ui, sans-serif; text-transform: none; letter-spacing: 0; color: var(--grey); margin-left: 6px; }
+.ogrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 28px; }
+.ochart { display: flex; align-items: flex-end; gap: 3px; height: 140px; border-bottom: 1px solid var(--line); }
+.ochart span { flex: 1; background: var(--ink); min-height: 1px; }
+.oaxis { display: flex; justify-content: space-between; font-size: 12px; color: var(--grey); margin-top: 4px; }
+.obars { list-style: none; margin: 0; padding: 0; }
+.obars li { position: relative; display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; margin-bottom: 3px; font-size: 14px; z-index: 0; }
+.obars li i { position: absolute; left: 0; top: 0; bottom: 0; background: #ececec; z-index: -1; }
+.obars em { font-style: normal; color: var(--grey); font-size: 12px; margin-left: 8px; }
+.osplit { height: 10px; background: #ddd; margin: 14px 0 4px; } .osplit span { display: block; height: 100%; background: var(--ink); }
+.ometa { color: var(--grey); font-size: 13px; margin: 6px 0 0; }
+.ohours { display: flex; align-items: flex-end; gap: 4px; height: 140px; border-bottom: 1px solid var(--line); padding-top: 18px; margin-bottom: 26px; }
+.ohours span { flex: 1; position: relative; background: var(--ink); max-width: 40px; }
+.ohours em { position: absolute; top: -17px; left: 0; right: 0; text-align: center; font: 700 11px var(--head); font-style: normal; }
+.ohours i { position: absolute; bottom: -18px; left: 0; right: 0; text-align: center; font-size: 11px; font-style: normal; color: var(--grey); }
+.ocount { list-style: none; margin: 0; padding: 0; } .ocount li { padding: 6px 0; border-bottom: 1px solid var(--soft); } .ocount b { font: 700 18px var(--head); margin-right: 6px; } .ocount small { color: var(--grey); }
+.empty.small { font-size: 14px; padding: 8px 0; }
+.onote { margin-top: 10px; max-width: 70ch; }
+.otile span small { display: inline; font: 400 13px system-ui, sans-serif; text-transform: none; letter-spacing: 0; }

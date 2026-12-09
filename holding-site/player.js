@@ -113,6 +113,7 @@
     if (!src) return;
     if (currentId === id) { audio.paused ? audio.play().catch(() => {}) : audio.pause(); return; }
     currentId = id;
+    window.TexturesAPI?.count?.('play', `mix:${id}`);
     audio.src = src;
     audio.play().catch(() => {});
     bar.hidden = false;

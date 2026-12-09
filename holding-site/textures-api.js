@@ -142,6 +142,11 @@
       await call('/rest/v1/station?id=eq.1', {method: 'PATCH', body: {tagline: station.tagline, intro: station.intro, hours: station.hours}, headers: {Prefer: 'return=minimal'}});
       emit('station');
     },
+    // Staff only (row-level security, migration 008): daily site numbers since `days` ago (Overview tab).
+    async stats(days = 60) {
+      const since = new Date(Date.now() - Math.max(1, Math.min(400, Number(days) || 60)) * 864e5).toISOString().slice(0, 10);
+      return call(`/rest/v1/site_stats?select=day,kind,key,count&day=gte.${since}&order=day.asc&limit=50000`);
+    },
     // Staff only (row-level security): past shows with their listener numbers, newest first.
     async broadcasts(limit = 50) {
       const n = Math.max(1, Math.min(500, Number(limit) || 50));
@@ -189,6 +194,16 @@
     saveStation: async station => { await impl.saveStation(station); if (mode === 'local') emit('station'); },
     live: () => impl.live(),
     broadcasts: limit => (impl.broadcasts ? impl.broadcasts(limit) : Promise.resolve([])),
+    stats: days => (impl.stats ? impl.stats(days) : Promise.resolve([])),
+    // Adds one to a daily count (migration 008): no cookies, no ids, fire and forget (never slows the page).
+    count(kind, key = '') {
+      if (mode !== 'supabase' || typeof fetch !== 'function') return;
+      try {
+        fetch(`${cfg.supabaseUrl}/rest/v1/rpc/count_hit`, {method: 'POST', keepalive: true,
+          headers: {apikey: cfg.supabaseAnonKey, Authorization: `Bearer ${cfg.supabaseAnonKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal'},
+          body: JSON.stringify({p_kind: kind, p_key: String(key || '').slice(0, 120)})}).catch(() => {});
+      } catch { /* counting must never break the page */ }
+    },
     async signIn(email, password) {
       if (mode === 'local') { remember({local: true, user: {email}, access_token: 'local-dev'}); return session; }
       const r = await fetch(`${cfg.supabaseUrl}/auth/v1/token?grant_type=password`, {method: 'POST', headers: {apikey: cfg.supabaseAnonKey, 'Content-Type': 'application/json'}, body: JSON.stringify({email, password})});
@@ -290,6 +305,31 @@
     // For tests and the setup guide.
     _map: {toRow, fromRow},
   };
+  // Public pages count themselves for the Overview tab: one page view each, and once a day per browser a visit,
+  // phone or computer, and where it came from. Staff pages aren't counted.
+  if (typeof document !== 'undefined' && typeof location !== 'undefined' && mode === 'supabase' && !/admin/.test(location.pathname)) {
+    const count = window.TexturesAPI.count;
+    const page = (location.pathname.split('/').pop() || 'index').replace(/\.html$/, '') || 'index';
+    const piece = new URLSearchParams(location.search).get('p');
+    count('view', page === 'index' ? 'home' : page === 'journal' && piece ? `journal:${piece}` : page);
+    const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    let seen = null;
+    try { seen = localStorage.getItem('textures.seen'); localStorage.setItem('textures.seen', today); } catch { /* private window */ }
+    if (seen !== today) {
+      count('visit');
+      count('device', window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 760 ? 'phone' : 'computer');
+      let from = 'direct';
+      try {
+        const h = document.referrer ? new URL(document.referrer).hostname.replace(/^(www|m|l|lm|mobile)\./, '') : '';
+        if (h) from = h === location.hostname.replace(/^www\./, '') ? '' : h;
+      } catch { /* odd referrer */ }
+      if (from) count('ref', from);
+    }
+    document.addEventListener('click', e => {
+      const a = e.target.closest?.('a[download]');
+      if (a) count('download', `mix:${a.closest('[data-id]')?.dataset.id || (a.getAttribute('href') || '').split('/').pop()}`);
+    }, true);
+  }
   // Other tabs (e.g. the editor) changing local content.
   window.addEventListener?.('storage', e => { if (e.key === LOCAL_KEY) emit('content'); });
 })();
