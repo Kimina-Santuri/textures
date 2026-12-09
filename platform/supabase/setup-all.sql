@@ -358,6 +358,8 @@ drop policy if exists "staff read site stats" on public.site_stats;
 create policy "staff read site stats" on public.site_stats for select to authenticated using (public.is_staff());
 revoke all on public.site_stats from anon, authenticated;
 grant select on public.site_stats to authenticated;
+-- The radio server's key keeps a daily copy (relay/export-stats.mjs); 009 adds this for projects that ran 008 first.
+grant select on public.site_stats to service_role;
 
 -- Listeners' browsers add one to a count (they can't read or change anything else).
 create or replace function public.count_hit(p_kind text, p_key text default '') returns void
@@ -382,3 +384,8 @@ begin
 end $$;
 revoke all on function public.listener_peak(integer) from public, anon, authenticated;
 grant execute on function public.listener_peak(integer) to service_role;
+
+-- ===== 009 =====
+-- Textures: let the radio server's key read the site numbers, for its daily copy (relay/export-stats.mjs).
+-- Run once in the SQL editor after 008. Safe to run twice. (Visitors still can't read them; staff read as before.)
+grant select on public.site_stats to service_role;

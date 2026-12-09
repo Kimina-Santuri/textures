@@ -165,3 +165,4 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .empty.small { font-size: 14px; padding: 8px 0; }
 .onote { margin-top: 10px; max-width: 70ch; }
 .otile span small { display: inline; font: 400 13px system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+.oacts { display: flex; gap: 6px; flex-wrap: wrap; }

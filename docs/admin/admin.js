@@ -510,7 +510,7 @@
     const reads = byKey('view', days[0], k => k.startsWith('journal:') ? k.slice(8) : '').map(([id, v]) => [esc((c('posts').find(p => p.id === id) || {}).title || 'A removed piece'), v]);
     const played = byKey('play', days[0], k => k.startsWith('mix:') ? k.slice(4) : '').slice(0, 8).map(([id, v]) => [`${mixName(id)}<em>${n(sum('download', days[0], today, 'mix:' + id))} downloads</em>`, v]);
 
-    pane.innerHTML = `<div class="pane-head"><h2>Overview</h2><button class="btn small" id="orefresh">Refresh</button></div>
+    pane.innerHTML = `<div class="pane-head"><h2>Overview</h2><div class="oacts"><button class="btn small primary" id="oreport">Funding report</button><button class="btn small" id="ocsv">Download numbers (CSV)</button><button class="btn small" id="orefresh">Refresh</button></div></div>
       ${noStats ? `<div class="msg">Visits and plays aren’t being counted yet: run <b>migration 008</b> (platform/supabase/migrations/008_stats.sql) in the Supabase SQL editor. Listener numbers and content below still work.</div>` : ''}
       <div class="otiles">
         <div class="otile ${live?.live ? 'onair' : ''}"><small>${live?.live ? 'On air now' : 'Off air'}</small><b>${live?.live ? n(live.listeners) : '–'}</b><span>${live?.live ? `listening${live.title ? ` · ${esc(live.title)}` : ''}` : 'Off-air music is playing'}</span></div>
@@ -545,7 +545,90 @@
       </div>
       <p class="ometa onote">Counting began on 9 Dec 2026. Only daily totals are kept: no cookies, no IP addresses, nothing personal. A visitor is one browser’s first visit of the day; staff pages aren’t counted. Listeners on the off-air music aren’t counted (the server doesn’t report them).</p>`;
     $('orefresh').onclick = () => overviewView(pane);
+    $('oreport').onclick = () => fundingReport();
+    $('ocsv').onclick = () => exportNumbers();
     if ($('ohist')) $('ohist').onclick = () => { tab = 'history'; draw(); };
+  }
+
+  // ---------------------------------------------------------------- keeping the numbers: CSV and a funding report
+  // Everything since counting began, for spreadsheets (two files) or a printable report (Print → Save as PDF).
+  const csvCell = v => { const s = String(v ?? ''); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const csv = rows => rows.map(r => r.map(csvCell).join(',')).join('\n') + '\n';
+  const saveFile = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
+  const showMins = r => r.ended_at ? Math.max(0, Math.round((new Date(r.ended_at) - new Date(r.started_at)) / 60000)) : '';
+  async function allNumbers() {
+    const [stats, shows] = await Promise.all([api.stats('all'), api.broadcasts(500)]);
+    return {stats: stats || [], shows: (shows || []).slice().reverse()};
+  }
+  async function exportNumbers() {
+    toast('Preparing…');
+    try {
+      const {stats, shows} = await allNumbers();
+      const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+      saveFile(`textures-daily-numbers-${today}.csv`, csv([['day', 'what', 'detail', 'count'], ...stats.map(r => [r.day, r.kind, r.key, r.count])]));
+      setTimeout(() => saveFile(`textures-shows-${today}.csv`, csv([['started (UTC)', 'ended (UTC)', 'show', 'sent with', 'minutes', 'peak listeners', 'average listeners'], ...shows.map(r => [r.started_at, r.ended_at || '', r.title || '', r.source === 'butt' ? 'BUTT' : 'Go live', showMins(r), r.peak_listeners ?? 0, r.avg_listeners ?? 0])])), 600);
+      toast('Two files downloaded: daily numbers and shows.');
+    } catch (e) { toast(e.message); }
+  }
+  async function fundingReport() {
+    const win = window.open('', '_blank');
+    if (!win) return toast('Allow pop-ups for this page to open the report.');
+    win.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>');
+    let all;
+    try { all = await allNumbers(); } catch (e) { win.document.body.innerHTML = `<p style="font:16px system-ui;padding:24px">${esc(e.message)}</p>`; return; }
+    const {stats, shows} = all;
+    const n = v => Number(v || 0).toLocaleString('en-GB');
+    const tot = (kind, test = () => true) => stats.reduce((t, r) => t + (r.kind === kind && test(r) ? r.count : 0), 0);
+    const first = stats.reduce((m, r) => (!m || r.day < m ? r.day : m), '') || new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    const longDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'});
+    const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
+    const done = shows.filter(r => r.ended_at);
+    const hours = done.reduce((t, r) => t + showMins(r), 0) / 60;
+    const peak = shows.reduce((m, r) => Math.max(m, r.peak_listeners || 0), 0);
+    const avgPeak = done.length ? Math.round(done.reduce((t, r) => t + (r.peak_listeners || 0), 0) / done.length) : 0;
+    const phone = tot('device', r => r.key === 'phone'), computer = tot('device', r => r.key === 'computer');
+    const group = (kind, pick = k => k) => { const m = new Map(); stats.forEach(r => { if (r.kind === kind) { const k = pick(r.key); if (k) m.set(k, (m.get(k) || 0) + r.count); } }); return [...m].sort((a, b) => b[1] - a[1]); };
+    const mixTitle = id => (data.mixes || []).find(m => m.id === id)?.title || 'A removed mix';
+    const pages = group('view', k => k.startsWith('journal:') ? 'Journal pieces' : ({home: 'Home', live: 'Live', mixes: 'Mixes', artists: 'Artists', gallery: 'Gallery', journal: 'Journal'}[k] || k));
+    const refs = group('ref', k => k === 'direct' ? 'Direct (typed in, apps, saved links)' : k).slice(0, 10);
+    const mixes = group('play', k => k.startsWith('mix:') ? k.slice(4) : '').slice(0, 10).map(([id, v]) => [mixTitle(id), v, tot('download', r => r.key === 'mix:' + id)]);
+    // Month by month
+    const months = new Map();
+    const mo = d => d.slice(0, 7);
+    const row = k => months.get(k) || (months.set(k, {visits: 0, views: 0, plays: 0, downloads: 0, shows: 0, mins: 0, peak: 0}), months.get(k));
+    stats.forEach(r => { const m = row(mo(r.day)); if (r.kind === 'visit') m.visits += r.count; if (r.kind === 'view') m.views += r.count; if (r.kind === 'play') m.plays += r.count; if (r.kind === 'download') m.downloads += r.count; });
+    shows.forEach(r => { const m = row(mo(new Date(r.started_at).toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'}))); m.shows++; m.mins += Number(showMins(r) || 0); m.peak = Math.max(m.peak, r.peak_listeners || 0); });
+    const monthName = k => new Date(k + '-15T12:00:00').toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+    const c = k => (data[k] || []).filter(r => r.published !== false).length;
+    const numCol = (rows, i) => rows.every(r => typeof r[i] === 'number' || /^\d+(\.\d+)?$/.test(String(r[i])));
+    const table = (head, rows) => rows.length ? `<table><thead><tr>${head.map((h, i) => `<th${i && numCol(rows, i) ? ' class="num"' : ''}>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((v, i) => `<td${i && numCol(rows, i) ? ' class="num"' : ''}>${typeof v === 'number' ? n(v) : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : '<p class="none">Nothing recorded yet.</p>';
+    win.document.open();
+    win.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Textures audience report ${today}</title><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>body{font:15px/1.5 system-ui,-apple-system,sans-serif;color:#000;max-width:860px;margin:0 auto;padding:32px 24px}h1{font-size:30px;margin:0 0 4px;text-transform:uppercase;letter-spacing:-.01em}h2{font-size:15px;text-transform:uppercase;letter-spacing:.06em;border-bottom:2px solid #000;padding-bottom:6px;margin:30px 0 12px}.sub{color:#555;margin:0 0 20px}.grid{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #000}.grid div{padding:12px;border-right:1px solid #000;border-bottom:1px solid #000;margin:0 -1px -1px 0}.grid b{display:block;font-size:26px}.grid small{text-transform:uppercase;font-size:11px;letter-spacing:.08em}table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #ccc}th{border-bottom:1px solid #000;font-size:12px;text-transform:uppercase;letter-spacing:.05em}td.num,th.num{text-align:right}.none{color:#555}.notes{color:#444;font-size:13px}.bar{margin:20px 0}.bar button{font:700 13px system-ui;text-transform:uppercase;letter-spacing:.06em;padding:10px 16px;background:#000;color:#fff;border:0;cursor:pointer}@media print{.bar{display:none}body{padding:0}h2{break-after:avoid}table{break-inside:auto}tr{break-inside:avoid}}@media (max-width:640px){.grid{grid-template-columns:1fr 1fr}}</style></head><body>
+<div class="bar"><button onclick="print()">Print or save as PDF</button></div>
+<h1>Textures: audience and activity</h1>
+<p class="sub">Textures, Nairobi · textures.co.ke · ${esc(longDay(first))} to ${esc(longDay(today))} · prepared ${esc(longDay(today))}</p>
+<h2>At a glance</h2>
+<div class="grid">
+<div><small>Website visitors</small><b>${n(tot('visit'))}</b></div><div><small>Pages viewed</small><b>${n(tot('view'))}</b></div><div><small>Plays</small><b>${n(tot('play'))}</b></div><div><small>Mix downloads</small><b>${n(tot('download'))}</b></div>
+<div><small>Live shows</small><b>${n(shows.length)}</b></div><div><small>Hours broadcast</small><b>${hours.toFixed(1)}</b></div><div><small>Most listeners at once</small><b>${n(peak)}</b></div><div><small>Average peak per show</small><b>${n(avgPeak)}</b></div>
+<div><small>Mixes and tracks online</small><b>${n(c('mixes'))}</b></div><div><small>Artists featured</small><b>${n(c('artists'))}</b></div><div><small>Journal pieces</small><b>${n(c('posts'))}</b></div><div><small>Visitors on phones</small><b>${phone + computer ? Math.round(phone / (phone + computer) * 100) + '%' : '–'}</b></div>
+</div>
+<h2>Month by month</h2>
+${table(['Month', 'Visitors', 'Pages viewed', 'Plays', 'Downloads', 'Shows', 'Hours on air', 'Most listeners'], [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([k, m]) => [monthName(k), m.visits, m.views, m.plays, m.downloads, m.shows, (m.mins / 60).toFixed(1), m.peak]))}
+<h2>Live shows</h2>
+${table(['Date', 'Show', 'Minutes', 'Most listeners', 'Average listeners'], shows.map(r => [new Date(r.started_at).toLocaleDateString('en-GB', {timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', year: 'numeric'}), r.title || 'Untitled', Number(showMins(r) || 0), r.peak_listeners || 0, r.avg_listeners || 0]))}
+<h2>Most played mixes</h2>
+${table(['Mix', 'Plays', 'Downloads'], mixes)}
+<p class="notes">The live stream was started ${n(tot('play', r => r.key === 'live'))} times during shows and the off-air music ${n(tot('play', r => r.key === 'offair'))} times.</p>
+<h2>How people find Textures</h2>
+${table(['Came from', 'Visitors'], refs)}
+<h2>Most visited pages</h2>
+${table(['Page', 'Views'], pages)}
+<h2>How these numbers are counted</h2>
+<p class="notes">Website numbers are counted by the Textures site itself as daily totals only: no cookies, no IP addresses and nothing that identifies a person. A visitor is one browser's first visit on a given day (someone who comes back on three days counts three times; two people on one phone count once). Staff pages are not counted. Listener numbers come from the Textures radio server, which checks every few seconds how many people are connected to the live stream (main and data-saver streams); "most listeners" is the highest count during a show and "average" the mean over the show. People listening to the off-air music between shows are not counted. Website counting began on ${esc(longDay(first))}.</p>
+</body></html>`);
+    win.document.close();
   }
 
   async function historyView(pane) {

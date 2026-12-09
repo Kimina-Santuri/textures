@@ -1,0 +1,10 @@
+[Unit]
+Description=Textures: copy the numbers once a day (03:30 Nairobi)
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

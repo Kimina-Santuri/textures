@@ -1,0 +1,11 @@
+[Unit]
+Description=Textures: daily copy of site and listener numbers (CSV)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=textures
+EnvironmentFile=/etc/textures/relay.env
+ExecStart=/usr/bin/node /opt/textures/relay/export-stats.mjs
+Nice=10

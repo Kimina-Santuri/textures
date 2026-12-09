@@ -143,9 +143,15 @@
       emit('station');
     },
     // Staff only (row-level security, migration 008): daily site numbers since `days` ago (Overview tab).
+    // days = 'all' for everything since counting began (reports and exports).
     async stats(days = 60) {
-      const since = new Date(Date.now() - Math.max(1, Math.min(400, Number(days) || 60)) * 864e5).toISOString().slice(0, 10);
-      return call(`/rest/v1/site_stats?select=day,kind,key,count&day=gte.${since}&order=day.asc&limit=50000`);
+      const since = days === 'all' ? '2000-01-01' : new Date(Date.now() - Math.max(1, Math.min(400, Number(days) || 60)) * 864e5).toISOString().slice(0, 10);
+      const out = [];
+      for (let from = 0; ; from += 10000) {   // pages of 10,000 rows (a busy year is a few thousand)
+        const page = await call(`/rest/v1/site_stats?select=day,kind,key,count&day=gte.${since}&order=day.asc,kind.asc,key.asc&limit=10000&offset=${from}`);
+        out.push(...page);
+        if (page.length < 10000) return out;
+      }
     },
     // Staff only (row-level security): past shows with their listener numbers, newest first.
     async broadcasts(limit = 50) {
