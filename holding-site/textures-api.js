@@ -171,7 +171,14 @@
   window.TexturesAPI = {
     mode,
     config: cfg,
-    load: opts => impl.load(opts),
+    // Also: the Journal link in the site menus (class nav-journal) shows only once a piece is published.
+    load: opts => impl.load(opts).then(d => {
+      if (!opts?.drafts && typeof document !== 'undefined') {
+        const on = (d.posts || []).some(p => p.published !== false);
+        document.querySelectorAll('.nav-journal').forEach(a => a.classList.toggle('on', on));
+      }
+      return d;
+    }),
     save: async (kind, record) => {
       if (!KINDS.includes(kind)) throw new Error(`Unknown content type: ${kind}`);
       const r = await impl.save(kind, record);

@@ -132,3 +132,5 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .hero-cta .listen-note { font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .14em; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
 .hero-cta { padding-top: clamp(16px, 3vw, 28px); }
 .pic.cover .mono-img { filter: none; }   /* mix covers keep their colours */
+/* The Journal link stays out of the menus until a first piece is published (textures-api.js adds .on). */
+.nav-journal:not(.on) { display: none !important; }
