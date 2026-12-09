@@ -131,3 +131,4 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .hero-cta { padding: 0 16px clamp(22px, 4vw, 36px); display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .hero-cta .listen-note { font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .14em; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
 .hero-cta { padding-top: clamp(16px, 3vw, 28px); }
+.pic.cover .mono-img { filter: none; }   /* mix covers keep their colours */

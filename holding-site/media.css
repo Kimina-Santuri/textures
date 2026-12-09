@@ -12,13 +12,13 @@
 
 /* ---- A list of songs and mixes ---- */
 .mixlist { list-style: none; margin: 0; padding: 0; }
-.mix { display: grid; grid-template-columns: 56px auto 1fr auto auto auto 44px; align-items: center; gap: 0 14px; padding: 10px 16px 10px 10px; border-bottom: 1px solid var(--line); }
+.mix { display: grid; grid-template-columns: 56px 72px 1fr auto auto auto 44px; align-items: center; gap: 0 14px; padding: 10px 16px 10px 10px; border-bottom: 1px solid var(--line); }
 .mix.now { background: var(--soft); }
 .mplay { width: 56px; height: 56px; border: 1px solid var(--ink); background: var(--ink); color: var(--paper); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .mplay svg { width: 20px; height: 20px; }
 .mplay:hover, .mplay:focus-visible { background: var(--paper); color: var(--ink); }
 .mplay.off { background: var(--paper); color: var(--grey); cursor: default; font: 700 14px var(--head); }
-.mart { width: 56px; height: 56px; object-fit: cover; filter: grayscale(1) contrast(1.05); }
+.mart { width: 72px; height: 72px; object-fit: cover; }   /* covers stay in their own colours */
 .mix:not(:has(.mart)) { grid-template-columns: 56px 1fr auto auto auto 44px; }
 .mi { min-width: 0; }
 .mi h2 { margin: 0; font: 700 clamp(17px, 2.2vw, 22px)/1.15 var(--head); text-transform: uppercase; letter-spacing: -.01em; overflow-wrap: anywhere; }
@@ -35,8 +35,11 @@
 @media (max-width: 720px) {
   .mix, .mix:not(:has(.mart)) { grid-template-columns: 52px 1fr 40px; gap: 4px 12px; }
   .mplay { width: 52px; height: 52px; }
-  .mart { display: none; }
+  .mix:has(.mart) { grid-template-columns: 52px 52px 1fr 40px; }
+  .mart { width: 52px; height: 52px; grid-column: 2; grid-row: 1 / span 2; }
   .mi { grid-column: 2; grid-row: 1; }
+  .mix:has(.mart) .mi, .mix:has(.mart) .mk, .mix:has(.mart) .ml { grid-column: 3; }
+  .mix:has(.mart) .mdl { grid-column: 4; }
   .mk, .md, .ml { grid-row: 2; font-size: 11px; }
   .mk { grid-column: 2; justify-self: start; }
   .md { display: none; }
@@ -51,7 +54,10 @@
 .player button, .player a { background: transparent; border: 0; color: var(--paper); cursor: pointer; display: grid; place-items: center; height: 44px; text-decoration: none; font: 700 22px var(--head); }
 .player .pp { width: 56px; height: 64px; border-right: 1px solid #333; }
 .player .pp svg { width: 20px; height: 20px; }
-.player .pt { min-width: 0; line-height: 1.25; }
+.player .pt { min-width: 0; line-height: 1.25; display: flex; align-items: center; gap: 10px; }
+.player .pt > div { min-width: 0; }
+.player .pt img { width: 44px; height: 44px; object-fit: cover; flex: none; }
+.player .pt img[hidden] { display: none; }
 .player .pt b, .player .pt span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .player .pt b { font: 700 14px var(--head); text-transform: uppercase; }
 .player .pt span { font-size: 12px; color: #bdbdbd; }

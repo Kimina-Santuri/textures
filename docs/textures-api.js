@@ -265,6 +265,9 @@
     },
     // Staff: add a track ({url of an uploaded file or a site mix, title, artist, album, link}), or save the whole
     // list ({shuffle, tracks in order with their credits}; tracks left out are removed).
+    // Staff: a mono copy of audio in Textures storage. Resolves a job id; follow it with stitchStatus(job), whose url
+    // is the mono file once state is done.
+    mono: url => relayPost('/mono', {url}).then(j => j.job),
     addStandbyTrack: o => relayPost('/standby/tracks', o),
     setStandby: o => relayPost('/standby', o),
     session: () => session,

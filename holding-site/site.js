@@ -51,7 +51,7 @@
       : '<p class="empty">No upcoming shows listed yet.</p>';
 
     if ($('mix-list')) $('mix-list').innerHTML = d.mixes.length ? `<div class="tiles">${d.mixes.map(m => `<article class="tile">
-        <div class="pic">${picture(img(m.artwork), '')}</div>
+        <div class="pic cover">${picture(img(m.artwork), '')}</div>
         ${m.audioUrl ? `<button class="playmix" type="button" data-mix="${esc(m.id)}" aria-label="Play ${esc(m.title)}"><svg viewBox="0 0 24 24" aria-hidden="true">${PLAY}</svg></button>` : ''}
         <div class="cap"><h3>${esc(m.title)}</h3><p>${esc(m.artist)}${m.duration ? ` · ${esc(m.duration)}` : ''}</p><p>${esc(day(m.date, {day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></article>`).join('')}</div>`
       : '<p class="empty">Recordings of past shows will appear here.</p>';

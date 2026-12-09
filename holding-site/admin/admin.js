@@ -29,7 +29,7 @@
       fields: [F('kind', 'Type', 'select', {options: [['mix', 'Mix (show recording, DJ mix)'], ['track', 'Track (a song)']]}), F('title', 'Title', 'text', {required: true}),
         F('artistIds', 'Artist profiles (it shows on their page)', 'artists', {wide: true}), F('artist', 'Artist text (shown on the site; filled in from the profiles if empty)', 'text', {wide: true}),
         F('date', 'Date', 'date'), F('duration', 'Length (filled in when you upload)'), F('tags', 'Tags (separate with /)'),
-        F('audioUrl', 'Audio', 'audio', {wide: true}), F('artwork', 'Artwork', 'image', {wide: true}), F('description', 'Notes (tracklist, credits)', 'textarea', {wide: true}), F('published', 'Published (visible on the Mixes page)', 'check')],
+        F('audioUrl', 'Audio', 'audio', {wide: true}), F('artwork', 'Cover image (square works best; shows on the Mixes page, the player and phone lock screens)', 'image', {wide: true}), F('description', 'Notes (tracklist, credits)', 'textarea', {wide: true}), F('published', 'Published (visible on the Mixes page)', 'check')],
       blank: () => ({kind: 'mix', artistIds: [], published: false, date: new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'})})},
     artists: {label: 'Artists', one: 'artist', title: r => r.name, sub: r => [r.role, r.location].filter(Boolean).join(' · '), pic: r => r.photo,
       fields: [F('name', 'Name', 'text', {required: true}), F('role', 'Role (e.g. DJ / Producer)'), F('kind', 'Type (Resident, Guest…)'), F('location', 'Location'), F('tags', 'Tags (separate with /)'),
@@ -39,6 +39,37 @@
       fields: [F('caption', 'Caption (optional)'), F('place', 'Place (optional)'), F('date', 'Date', 'date'), F('credit', 'Photo credit'), F('image', 'Photo', 'image', {wide: true, required: true}), F('published', 'Published', 'check')],
       blank: () => ({published: false})},
   };
+
+  // Go live tab: how to broadcast with BUTT instead (backup, or a DJ who prefers it). The source password is never
+  // written here (this file is public): an admin gives it out.
+  const BUTT_HELP = `<details class="butt"><summary>Broadcast with BUTT instead (backup, or from a DJ's own laptop)</summary>
+    <p>BUTT is a free app for Mac, Windows and Linux that sends a mixer or sound card straight to the radio server. Use it if Go live won't work on a computer, or as a backup. Get it from <a href="https://danielnoethen.de/butt/" target="_blank" rel="noopener">danielnoethen.de/butt</a>.</p>
+    <h4>1. Add the server (once)</h4>
+    <p>Open BUTT → <b>Settings</b> → <b>Main</b> → under Server press <b>ADD</b>, fill in these settings and press <b>ADD</b> again:</p>
+    <table><tbody>
+      <tr><th>Name</th><td>Textures</td></tr>
+      <tr><th>Type</th><td>Icecast</td></tr>
+      <tr><th>Address</th><td><code>stream.textures.co.ke</code></td></tr>
+      <tr><th>Port</th><td><code>8000</code></td></tr>
+      <tr><th>Password</th><td>the source password: ask a Textures admin (never share it in public)</td></tr>
+      <tr><th>Icecast mountpoint</th><td><code>live</code></td></tr>
+      <tr><th>Icecast user</th><td><code>source</code></td></tr>
+      <tr><th>TLS</th><td>off</td></tr>
+    </tbody></table>
+    <h4>2. Sound settings (once)</h4>
+    <p><b>Settings</b> → <b>Audio</b>: choose the mixer or sound card under <b>Audio device</b>, then <b>Codec</b> MP3, <b>Bitrate</b> 128k, <b>Channels</b> stereo, <b>Samplerate</b> 44100 Hz. Keep exactly these, so listeners move between the show and the off-air music without a break.</p>
+    <h4>3. The show name</h4>
+    <p><b>Settings</b> → <b>Stream</b> → type the show and DJ in <b>Song name</b> (for example “Tuesday Textures · DJ name”) and press <b>Update song name</b>. That is what players and the site show.</p>
+    <h4>4. Go on air</h4>
+    <ul>
+      <li>Press <b>▶</b> (play) in BUTT. After a few seconds the site says live. Press <b>■</b> to end.</li>
+      <li>Watch BUTT's meter: keep it out of the red. Go live's safety limiter doesn't work for BUTT.</li>
+      <li>If the internet drops, BUTT reconnects by itself; listeners hear the off-air music in between.</li>
+      <li><b>The server doesn't record BUTT shows.</b> To keep a recording, turn on <b>Settings</b> → <b>Record</b> in BUTT (MP3), then upload the file in Mixes &amp; tracks after the show.</li>
+      <li>Only one show at a time: if someone is live with Go live, BUTT can't connect until they end, and the other way round.</li>
+      <li>Check the upload speed first (fast.com): 128k needs about 0.3 Mbps of steady upload.</li>
+    </ul>
+  </details>`;
 
   // ---------------------------------------------------------------- state
   let me = null;
@@ -110,7 +141,7 @@
     if (KINDS[tab]) return listView(pane, tab);
     if (tab === 'station') return stationView(pane);
     if (tab === 'golive') {
-      pane.innerHTML = '<div id="posterbox"></div><div id="golive"></div><p class="empty">BUTT still works as a backup: same server, its own settings.</p>';
+      pane.innerHTML = `<div id="posterbox"></div><div id="golive"></div>${BUTT_HELP}`;
       posterBox($('posterbox'));
       return TexturesGoLive.mount($('golive'));
     }
@@ -149,7 +180,7 @@
         return `<fieldset class="field wide picks"><legend>${esc(f.label)}</legend>${people.length ? people.map(a => `<label class="pick"><input type="checkbox" name="${f.key}" value="${esc(a.id)}" ${(v || []).includes(a.id) ? 'checked' : ''}> ${esc(a.name)}${a.published ? '' : ' <small>(draft)</small>'}</label>`).join('') : '<small>No artist profiles yet: add them in Artists.</small>'}</fieldset>`;
       }
       if (f.type === 'audio') return `<div class="field wide">${esc(f.label)}<div class="audiofield"><div class="aprev">${player(v)}</div><input name="${f.key}" type="url" value="${esc(v)}" placeholder="Upload a file, or paste an https:// audio address" maxlength="600">
-          <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" data-audio="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">MP3, WAV, AIFF, FLAC, M4A or OGG, up to 800 MB. WAV and others become MP3.</small></div>
+          <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" data-audio="${f.key}" hidden></label><button class="btn small" type="button" data-mono="${f.key}" title="Mix left and right into one channel. Also halves the data listeners use.">Make mono</button><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">MP3, WAV, AIFF, FLAC, M4A or OGG, up to 800 MB. WAV and others become MP3.</small></div>
           <div class="bar" hidden><i></i></div></div></div>`;
       if (f.type === 'textarea') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="4000">${esc(v)}</textarea></label>`;
       if (f.type === 'image') return `<div class="field wide">${esc(f.label)}<div class="imgfield">${thumb(v)}<div><input name="${f.key}" value="${esc(v)}" placeholder="Upload, or paste an https:// image address" ${f.required ? 'required' : ''}>
@@ -184,6 +215,26 @@
         toast('Audio ready. Listen to check it, then Save.');
       } catch (err) { toast(err.message); }
       bar.hidden = true; save.disabled = false;
+    });
+    // Make mono: the radio server makes a mono copy; the form gets the new address and nothing changes until Save.
+    box.querySelectorAll('[data-mono]').forEach(b => b.onclick = async () => {
+      const wrap = b.closest('.audiofield'), field = wrap.querySelector('input[type=url]'), bar = wrap.querySelector('.bar');
+      const save = box.querySelector('[type=submit]');
+      if (!field.value) return toast('Upload the audio first.');
+      if (!confirm('Make a mono copy of this audio? Long mixes take a few minutes. The stereo file stays in storage, and the site keeps playing it until you save.')) return;
+      b.disabled = true; save.disabled = true; bar.hidden = false; bar.firstElementChild.style.width = '0%';
+      toast('Making a mono copy…');
+      try {
+        const job = await api.mono(field.value);
+        let st;
+        do { await new Promise(r => setTimeout(r, 2000)); st = await api.stitchStatus(job); bar.firstElementChild.style.width = `${Math.round((st.progress || 0) * 100)}%`; } while (st.state === 'working');
+        if (st.state !== 'done') throw new Error(st.error || 'The mono copy didn’t work.');
+        field.value = st.url;
+        wrap.querySelector('.aprev').innerHTML = player(st.url);
+        const len = box.querySelector('input[name="duration"]'); if (len && st.duration) len.value = st.duration;
+        toast('Mono copy ready. Listen to check it, then Save.');
+      } catch (err) { toast(err.message); }
+      b.disabled = false; save.disabled = false; bar.hidden = true;
     });
     $('editform').onsubmit = async e => {
       e.preventDefault();

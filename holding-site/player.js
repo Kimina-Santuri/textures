@@ -40,7 +40,7 @@
     bar.className = 'player';
     bar.hidden = true;
     bar.innerHTML = `<button class="pp" type="button" aria-label="Pause">${svg('pause')}</button>
-      <div class="pt"><b></b><span></span></div>
+      <div class="pt"><img alt="" hidden><div><b></b><span></span></div></div>
       <label class="ps"><span class="sr">Position</span><input type="range" min="0" max="1000" value="0" step="1"></label>
       <span class="pc">0:00 / –:––</span>
       <a class="pd" download aria-label="Download">↓</a>
@@ -89,7 +89,12 @@
     bar.querySelector('.pt b').textContent = m.title;
     bar.querySelector('.pt span').textContent = m.artistNames || m.artist || '';
     bar.querySelector('.pd').href = src;
-    if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: m.title, artist: m.artistNames || m.artist || '', album: 'Textures'});
+    const pic = imgOk(m.artwork), cover = bar.querySelector('.pt img');
+    cover.hidden = !pic;
+    if (pic) cover.src = pic; else cover.removeAttribute('src');
+    // Lock screen and notification: title, artist and the cover (phones show it big).
+    if ('mediaSession' in navigator && window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({title: m.title, artist: m.artistNames || m.artist || '', album: 'Textures',
+      artwork: pic ? [{src: new URL(pic, location.href).href, sizes: '512x512'}] : []});
     sync();
   }
   function bind(root, list, artistsById = new Map()) {

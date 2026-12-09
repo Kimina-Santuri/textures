@@ -194,6 +194,20 @@ try {
   const faded = await join({broadcasts: ['night-a.mp3', 'night-b.mp3'], crossfade: 2, date: '2026-12-08'});
   const fFile = path.join(tmp, 'rec', 'media', String(faded.url).replace(/^local:/, ''));
   ok('…or with a crossfade (2 s shorter)', faded.state === 'done' && Math.abs(probe(fFile) - 8) < 0.3 && /textures-2026-12-08-joined-/.test(faded.url), JSON.stringify(faded));
+  // Make mono: a mono copy of a stored file, same length; stereo-only, staff-only.
+  const monoJob = async u => {
+    const r = await fetch(`${base}/mono`, {method: 'POST', headers: {...auth, 'Content-Type': 'application/json'}, body: JSON.stringify({url: u})});
+    const j = await r.json();
+    if (!j.job) return {status: r.status, ...j};
+    for (let i = 0; i < 100; i++) { const st = await (await fetch(`${base}/stitch/${j.job}`)).json(); if (st.state !== 'working') return st; await sleep(100); }
+    return {state: 'timeout'};
+  };
+  const mono = await monoJob(faded.url);
+  const mFile = path.join(tmp, 'rec', 'media', String(mono.url).replace(/^local:/, ''));
+  ok('a stereo mix gets a mono copy of the same length', mono.state === 'done' && channels(mFile) === 1 && Math.abs(probe(mFile) - 8) < 0.3 && /-mono-\w+\.mp3$/.test(mono.url) && fs.existsSync(fFile), JSON.stringify(mono));
+  const again = await monoJob(mono.url);
+  ok('…a mono file isn’t done twice', again.state === 'failed' && /already mono/.test(again.error), JSON.stringify(again));
+  ok('…only Textures storage and staff', (await monoJob('https://example.com/x.mp3')).status === 400 && (await fetch(`${base}/mono`, {method: 'POST', body: '{}'})).status === 403);
   const missing = await join({broadcasts: ['nope.mp3']});
   ok('a missing recording fails clearly', missing.state === 'failed' && /missing/.test(missing.error), JSON.stringify(missing));
   const noStaff = await fetch(`${base}/stitch`, {method: 'POST', body: '{}'});

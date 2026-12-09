@@ -100,3 +100,15 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .offrow small { color: var(--grey); }
 .offlist .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; max-width: 150px; }
 .offadd { border-top: 1px solid var(--ink); padding-top: 12px; }
+
+/* Go live tab: BUTT instructions */
+.butt { margin: 24px 0; border: 1px solid var(--line, #ccc); padding: 0 16px; max-width: 760px; }
+.butt summary { cursor: pointer; padding: 14px 0; font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .06em; }
+.butt[open] { padding-bottom: 12px; }
+.butt h4 { margin: 18px 0 6px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .06em; }
+.butt p, .butt li { font-size: 15px; line-height: 1.5; }
+.butt ul { padding-left: 20px; }
+.butt table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.butt th, .butt td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line, #ddd); vertical-align: top; }
+.butt th { width: 40%; font-weight: 600; }
+.butt code { font-size: 14px; background: var(--soft, #eee); padding: 1px 5px; }

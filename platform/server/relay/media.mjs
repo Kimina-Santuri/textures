@@ -7,7 +7,12 @@
 //                                      artistIds, date, removeDrafts}. Staff only, never while someone is on air.
 //                                      Joins the recordings of those broadcasts (straight join, or a crossfade at each
 //                                      join), uploads one MP3 and adds it as a draft mix. Answers {job} at once.
+//   POST /mono                         JSON {url}: staff, never while on air. Makes a mono copy (left and right
+//                                      mixed evenly, 128 kbps, half the data for listeners) of audio already in
+//                                      Textures storage and answers {job}. The editor puts the new address in the
+//                                      form; nothing changes on the site until staff save.
 //   GET  /stitch/<job>                 {state: working|done|failed, progress 0–1, mixId, url, duration, error}
+//                                      (also for /mono jobs)
 //   GET  /standby                      the off-air rotation {shuffle, tracks: [{id, title, artist, album, link, url,
 //                                      seconds}], now: the track playing}. Public (no files or paths).
 //   POST /standby/tracks               staff: JSON {url, title, artist, album, link}: add a track (from Textures storage)
@@ -203,6 +208,62 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
     json(res, 202, {job: job.id});
   }
 
+  // ---------------------------------------------------------------- mono
+  async function monoJob(job, src, who) {
+    const tmp = path.join(work, `${job.id}-in.mp3`), out = path.join(work, `${job.id}.mp3`);
+    try {
+      if (src.startsWith('local:') && dev) fs.copyFileSync(path.join(recordDir, 'media', src.slice(6).replace(/\.\./g, '')), tmp);
+      else {
+        const local = path.join(recordDir, path.basename(new URL(src).pathname));
+        if (fs.existsSync(local) && src.includes('/recordings/')) fs.copyFileSync(local, tmp);
+        else {
+          const r = await fetch(src);
+          if (!r.ok) throw new Error(`The audio couldn’t be fetched (${r.status}).`);
+          await fs.promises.writeFile(tmp, Buffer.from(await r.arrayBuffer()));
+        }
+      }
+      const ch = Number((await run(ffprobe, ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=channels', '-of', 'csv=p=0', tmp]).catch(() => '')).trim());
+      if (!ch) throw new Error('That file has no audio we can read.');
+      if (ch === 1) throw new Error('This audio is already mono.');
+      const total = await seconds(tmp);
+      const progress = l => { const m = /^out_time_us=(\d+)/.exec(l); if (m && total) job.progress = Math.min(0.97, Number(m[1]) / 1e6 / total); };
+      await run(ffmpeg, ['-v', 'error', '-y', '-progress', 'pipe:1', '-i', tmp, '-map', '0:a:0', '-af', 'pan=mono|c0=0.5*c0+0.5*c1',
+        '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', out], progress);
+      const sec = await seconds(out);
+      const base = path.basename(src.startsWith('local:') ? src.slice(6) : new URL(src).pathname).replace(/\.[^.]+$/, '').replace(/-mono(-\w+)?$/, '');
+      const folder = src.includes('/recordings/') ? 'recordings' : 'uploads';
+      job.url = await store(out, `${folder}/${slug(base)}-mono-${job.id.slice(-4)}.mp3`);
+      job.duration = pretty(sec);
+      job.progress = 1;
+      job.state = 'done';
+      log(`mono copy for ${who.email}: ${job.url}`);
+    } catch (e) {
+      job.state = 'failed';
+      job.error = e.message;
+      log('mono failed:', e.message);
+    } finally {
+      for (const f of [tmp, out]) fs.rmSync(f, {force: true});
+      busy = false;
+    }
+  }
+  async function mono(req, res) {
+    const who = await staff(req);
+    if (!who) return json(res, 403, {error: 'Sign in with a staff account to change audio.'});
+    let o;
+    try { o = await readJson(req); } catch { return json(res, 400, {error: 'Bad request.'}); }
+    const src = String(o.url || '').slice(0, 600);
+    const ours = (dev && src.startsWith('local:')) || (env.R2_PUBLIC_BASE && src.startsWith(env.R2_PUBLIC_BASE.replace(/\/$/, '') + '/'));
+    if (!ours) return json(res, 400, {error: 'Only audio stored with Textures can be made mono. Upload it first.'});
+    if (isOnAir()) return json(res, 409, {error: 'Someone is on air. Do this after the show, so the stream gets the whole server.'});
+    if (busy) return json(res, 409, {error: 'Another audio job is still running. Try again in a few minutes.'});
+    busy = true;
+    const job = {id: `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`, state: 'working', progress: 0, by: who.id};
+    jobs.set(job.id, job);
+    setTimeout(() => jobs.delete(job.id), 6 * 3600_000).unref?.();
+    monoJob(job, src, who);
+    json(res, 202, {job: job.id});
+  }
+
   // ---------------------------------------------------------------- off-air music
   const clean = (v, n = 200) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n);
   const linkOk = v => { try { const l = new URL(String(v || '')); return ['https:', 'http:'].includes(l.protocol) ? l.href.slice(0, 600) : ''; } catch { return ''; } };
@@ -264,6 +325,7 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
     if (url.pathname === '/standby/tracks' && req.method === 'POST') { await addTrack(req, res); return true; }
     if (req.method === 'POST' && url.pathname === '/upload') { await upload(req, res, url); return true; }
     if (req.method === 'POST' && url.pathname === '/stitch') { await stitch(req, res); return true; }
+    if (req.method === 'POST' && url.pathname === '/mono') { await mono(req, res); return true; }
     const m = /^\/stitch\/([\w-]+)$/.exec(url.pathname);
     if (req.method === 'GET' && m) {
       const job = jobs.get(m[1]);
