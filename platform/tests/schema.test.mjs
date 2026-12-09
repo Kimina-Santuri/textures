@@ -35,6 +35,9 @@ await ok('…and can be run again (safe to re-run)', () => db.exec(sql));
 await ok('002 (listener numbers) runs, twice', async () => { await db.exec(sql2); await db.exec(sql2); });
 await ok('003 (hardening) runs, twice', async () => { await db.exec(sql3); await db.exec(sql3); });
 await ok('005 (profile email) runs, twice', async () => { await db.exec(sql5); await db.exec(sql5); });
+const sql6 = fs.readFileSync(path.join(here, '../supabase/migrations/006_mix_types_artist_links.sql'), 'utf8');
+const sql7 = fs.readFileSync(path.join(here, '../supabase/migrations/007_journal.sql'), 'utf8');
+await ok('006 (mix types) and 007 (journal) run, twice', async () => { await db.exec(sql6); await db.exec(sql6); await db.exec(sql7); await db.exec(sql7); });
 // Table privileges come from 004 (as on a real new Supabase project); only the stand-ins are granted here.
 await db.exec(fs.readFileSync(path.join(here, '../supabase/migrations/004_grants.sql'), 'utf8'));
 await db.exec(`grant usage on schema auth, storage to anon, authenticated, service_role;
@@ -112,6 +115,18 @@ await ok('profiles carry the sign-in email; people can\'t change it or their rol
     await db.query(`update public.profiles set display_name = 'Ed' where id = '${ids.editor}'`);
     await assert.rejects(db.query(`update public.profiles set email = 'boss@example.org' where id = '${ids.editor}'`), /can't be changed|can''t/);
   });
+});
+await ok('journal: the public reads published pieces only; staff write; bad kinds refused', async () => {
+  await as('editor', async () => {
+    await db.query(`insert into public.posts (id, title, kind, body, published) values ('p1', 'Live', 'interview', 'Hello', true), ('p2', 'Draft', 'article', '', false)`);
+    assert.equal((await db.query(`select count(*)::int n from public.posts`)).rows[0].n, 2);
+  });
+  await as('anon', async () => {
+    assert.deepEqual((await db.query(`select id from public.posts`)).rows.map(r => r.id), ['p1']);
+    await assert.rejects(db.query(`insert into public.posts (title) values ('x')`), /permission denied|row-level security/);
+  });
+  await as('anon', async () => { await assert.rejects(db.query(`update public.posts set title = 'x' where id = 'p1'`), /permission denied/); });
+  await assert.rejects(db.query(`insert into public.posts (title, kind) values ('x', 'gossip')`), /check constraint/);
 });
 console.log(`Passed ${passed} database checks.`);
 await db.close();

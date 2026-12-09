@@ -92,3 +92,10 @@ body.has-player { padding-bottom: 72px; }
 .profile .site { display: inline-block; margin-top: 12px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; }
 .subhead { margin: 0; padding: 18px 16px 10px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .1em; border-bottom: 1px solid var(--line); }
 @media (max-width: 720px) { .profile { grid-template-columns: 1fr; } .profile .ppic { border-right: 0; border-bottom: 1px solid var(--line); } .profile .ppic img { max-height: 60svh; } }
+
+/* Artist profile: their journal pieces */
+.jlinks { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--line); }
+.jlinks li + li { border-top: 1px solid var(--line); }
+.jlinks a { display: flex; gap: 14px; align-items: baseline; padding: 14px 16px; text-decoration: none; font: 700 clamp(17px, 2.2vw, 22px)/1.15 var(--head); text-transform: uppercase; }
+.jlinks a:hover, .jlinks a:focus-visible { background: var(--soft); }
+.jlinks span { flex: none; font-size: 11px; letter-spacing: .1em; color: var(--grey); border: 1px solid var(--ink); padding: 3px 7px; }

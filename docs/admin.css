@@ -117,3 +117,17 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .golive-chanwarn { border: 2px solid #000; padding: 10px 12px; margin: 0 0 14px; font-size: 15px; line-height: 1.5; background: #fff; }
 .golive-chanwarn[hidden] { display: none; }
 .golive-chanwarn button { margin-top: 6px; display: inline-block; background: #000; color: #fff; border: 1px solid #000; padding: 6px 10px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
+/* Journal writing box */
+.writing .wtools { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 8px; }
+.writing textarea { width: 100%; }
+.writing .whelp { display: block; margin-top: 6px; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--grey, #6b6b6b); line-height: 1.6; }
+.writing .whelp code { background: #eee; padding: 1px 4px; font-size: 12px; }
+.wprev { border: 1px solid #000; padding: 18px 20px; min-height: 360px; text-transform: none; letter-spacing: 0; font: 400 18px/1.65 Georgia, 'Iowan Old Style', serif; color: #000; }
+.wprev h2 { font: 700 26px/1.05 var(--head); text-transform: uppercase; margin: 1.4em 0 .5em; }
+.wprev h3 { font: 700 17px var(--head); text-transform: uppercase; }
+.wprev blockquote { margin: 1.2em 0; padding-left: 16px; border-left: 4px solid #000; font: 700 24px/1.2 var(--head); }
+.wprev blockquote p { margin: 0; }
+.wprev p.q { font: 700 17px/1.45 var(--head); }
+.wprev figure { margin: 1.2em 0; }
+.wprev img { max-width: 100%; height: auto; display: block; }
+.wprev figcaption { font-size: 13px; color: #6b6b6b; padding-top: 6px; }

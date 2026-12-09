@@ -35,6 +35,15 @@
       fields: [F('name', 'Name', 'text', {required: true}), F('role', 'Role (e.g. DJ / Producer)'), F('kind', 'Type (Resident, Guest…)'), F('location', 'Location'), F('tags', 'Tags (separate with /)'),
         F('website', 'Website', 'url'), F('bio', 'Bio', 'textarea', {wide: true}), F('photo', 'Photo', 'image', {wide: true}), F('published', 'Published', 'check')],
       blank: () => ({published: false})},
+    posts: {label: 'Journal', one: 'journal piece', title: r => r.title, sub: r => `${(window.TexturesJournal?.KINDS || {})[r.kind] || 'Article'} · ${r.date || ''}${r.author ? ` · ${r.author}` : ''}`, pic: r => r.cover,
+      fields: [F('kind', 'Type', 'select', {options: [['article', 'Article'], ['interview', 'Interview'], ['review', 'Review'], ['notes', 'Show notes'], ['news', 'News']]}), F('title', 'Headline', 'text', {required: true}),
+        F('author', 'Written by'), F('date', 'Date', 'date'),
+        F('excerpt', 'Standfirst (one or two lines under the headline, also shown in the list)', 'short', {wide: true}),
+        F('cover', 'Cover image (wide pictures work best)', 'image', {wide: true}), F('coverCredit', 'Cover credit (e.g. Photo: Wanjiru K.)', 'text', {wide: true}),
+        F('body', 'The piece', 'writing', {wide: true}),
+        F('mixIds', 'Mixes or tracks to listen to (shown at the end)', 'mixes', {wide: true}), F('artistIds', 'Artists in this piece (linked, and it shows on their page)', 'artists', {wide: true}),
+        F('published', 'Published (visible in the Journal)', 'check')],
+      blank: () => ({kind: 'article', mixIds: [], artistIds: [], published: false, author: me?.display_name || '', date: new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'})})},
     gallery: {label: 'Gallery', one: 'photo', title: r => r.caption || `Photo ${(r.image || '').split('/').pop()}`, sub: r => [r.place, r.date].filter(Boolean).join(' · '), pic: r => r.thumb || r.image,
       fields: [F('caption', 'Caption (optional)'), F('place', 'Place (optional)'), F('date', 'Date', 'date'), F('credit', 'Photo credit'), F('image', 'Photo', 'image', {wide: true, required: true}), F('published', 'Published', 'check')],
       blank: () => ({published: false})},
@@ -182,6 +191,20 @@
       if (f.type === 'audio') return `<div class="field wide">${esc(f.label)}<div class="audiofield"><div class="aprev">${player(v)}</div><input name="${f.key}" type="url" value="${esc(v)}" placeholder="Upload a file, or paste an https:// audio address" maxlength="600">
           <div class="upl"><label class="btn small" style="display:inline-flex;align-items:center">Upload audio<input type="file" accept="audio/*,.mp3,.wav,.aif,.aiff,.flac,.m4a,.ogg" data-audio="${f.key}" hidden></label><button class="btn small" type="button" data-mono="${f.key}" title="Mix left and right into one channel. Also halves the data listeners use.">Make mono</button><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">MP3, WAV, AIFF, FLAC, M4A or OGG, up to 800 MB. WAV and others become MP3.</small></div>
           <div class="bar" hidden><i></i></div></div></div>`;
+      if (f.type === 'mixes') {
+        const all = data.mixes || [];
+        return `<fieldset class="field wide picks"><legend>${esc(f.label)}</legend>${all.length ? all.map(m => `<label class="pick"><input type="checkbox" name="${f.key}" value="${esc(m.id)}" ${(v || []).includes(m.id) ? 'checked' : ''}> ${esc(m.title)}${m.published ? '' : ' <small>(draft)</small>'}</label>`).join('') : '<small>No mixes yet.</small>'}</fieldset>`;
+      }
+      if (f.type === 'short') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="600" rows="2" style="min-height:64px">${esc(v)}</textarea></label>`;
+      if (f.type === 'writing') return `<div class="field wide writing">${esc(f.label)}
+          <div class="wtools" role="toolbar" aria-label="Formatting">
+            <button class="btn small" type="button" data-w="h2" title="Heading">Heading</button><button class="btn small" type="button" data-w="b" title="Bold"><b>B</b></button><button class="btn small" type="button" data-w="i" title="Italic"><i>I</i></button>
+            <button class="btn small" type="button" data-w="quote" title="Pull quote">Quote</button><button class="btn small" type="button" data-w="list" title="List">List</button><button class="btn small" type="button" data-w="link" title="Link">Link</button><button class="btn small" type="button" data-w="q" title="Interview question">Q:</button>
+            <label class="btn small" style="display:inline-flex;align-items:center">Add image<input type="file" accept="image/jpeg,image/png,image/webp" data-wimg hidden></label>
+            <button class="btn small" type="button" data-w="preview" aria-pressed="false">Preview</button></div>
+          <textarea name="${f.key}" maxlength="100000" rows="18" style="min-height:360px;font:17px/1.6 Georgia,serif">${esc(v)}</textarea>
+          <div class="wprev jbody" hidden></div>
+          <small class="whelp">A blank line starts a new paragraph. <code>## Heading</code> · <code>&gt; quote</code> · <code>- list</code> · <code>**bold**</code> · <code>*italic*</code> · <code>[text](https://…)</code> · <code>Q: question</code> · images go on their own line.</small></div>`;
       if (f.type === 'textarea') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="4000">${esc(v)}</textarea></label>`;
       if (f.type === 'image') return `<div class="field wide">${esc(f.label)}<div class="imgfield">${thumb(v)}<div><input name="${f.key}" value="${esc(v)}" placeholder="Upload, or paste an https:// image address" ${f.required ? 'required' : ''}>
           <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>`;
@@ -216,6 +239,40 @@
       } catch (err) { toast(err.message); }
       bar.hidden = true; save.disabled = false;
     });
+    // The Journal's writing box: formatting buttons wrap the selection, Add image uploads and puts it on its own line,
+    // Preview shows it exactly as the Journal will (same renderer).
+    box.querySelectorAll('.writing').forEach(w => {
+      const ta = w.querySelector('textarea'), prev = w.querySelector('.wprev');
+      const wrap = (before, after = before, empty = 'text') => {
+        const a = ta.selectionStart, b = ta.selectionEnd, sel = ta.value.slice(a, b) || empty;
+        ta.setRangeText(before + sel + after, a, b, 'end'); ta.focus();
+      };
+      const block = text => { const a = ta.selectionStart, b = ta.selectionEnd; const pre = ta.value.slice(0, a).replace(/\s*$/, ''); ta.setRangeText(`${pre ? '\n\n' : ''}${text}\n\n`, pre.length, b, 'end'); ta.focus(); };
+      const lines = (prefix, empty) => { const a = ta.selectionStart, b = ta.selectionEnd; const sel = ta.value.slice(a, b) || empty; block(sel.split('\n').map(l => prefix + l.replace(/^(>|-|##)\s?/, '')).join('\n')); };
+      w.querySelector('.wtools').addEventListener('click', e => {
+        const k = e.target.closest('[data-w]')?.dataset.w; if (!k) return;
+        if (k === 'b') wrap('**');
+        else if (k === 'i') wrap('*');
+        else if (k === 'h2') lines('## ', 'Heading');
+        else if (k === 'quote') lines('> ', 'A line worth repeating');
+        else if (k === 'list') lines('- ', 'First thing');
+        else if (k === 'q') lines('Q: ', 'Your question?');
+        else if (k === 'link') { const u = prompt('Link address (https://…, or a Textures page like mixes.html)'); if (u) wrap('[', `](${u.trim()})`, 'link text'); }
+        else if (k === 'preview') {
+          const on = prev.hidden;
+          if (on) prev.innerHTML = window.TexturesJournal ? TexturesJournal.render(ta.value) || '<p><i>Nothing written yet.</i></p>' : '';
+          prev.hidden = !on; ta.hidden = on;
+          e.target.setAttribute('aria-pressed', String(on)); e.target.textContent = on ? 'Edit' : 'Preview';
+        }
+      });
+      w.querySelector('[data-wimg]').onchange = async ev => {
+        const file = ev.target.files[0]; if (!file) return;
+        toast('Uploading image…');
+        try { const u = await api.uploadImage(file); const cap = prompt('Caption (optional)') || ''; block(`![${cap.replace(/[\[\]]/g, '')}](${u})`); toast('Image added. Remember to save.'); }
+        catch (err) { toast(err.message); }
+        ev.target.value = '';
+      };
+    });
     // Make mono: the radio server makes a mono copy; the form gets the new address and nothing changes until Save.
     box.querySelectorAll('[data-mono]').forEach(b => b.onclick = async () => {
       const wrap = b.closest('.audiofield'), field = wrap.querySelector('input[type=url]'), bar = wrap.querySelector('.bar');
@@ -240,7 +297,8 @@
       e.preventDefault();
       const f = new FormData(e.target);
       const rec = {...r};
-      for (const fd of K.fields) rec[fd.key] = fd.type === 'check' ? f.get(fd.key) === 'on' : fd.type === 'artists' ? f.getAll(fd.key).map(String) : String(f.get(fd.key) ?? '').trim();
+      for (const fd of K.fields) rec[fd.key] = fd.type === 'check' ? f.get(fd.key) === 'on' : ['artists', 'mixes'].includes(fd.type) ? f.getAll(fd.key).map(String) : String(f.get(fd.key) ?? '').trim();
+      if (kind === 'posts' && rec.published && !rec.body) return toast('Write the piece before publishing it.');
       if (kind === 'mixes' && !rec.artist) rec.artist = artistText(rec);
       if (kind === 'mixes' && rec.audioUrl && !audioSrc(rec.audioUrl)) return toast('The audio address must start with https://');
       if (kind === 'gallery') rec.thumb = rec.thumb && r.image === rec.image ? rec.thumb : rec.image;
@@ -255,7 +313,7 @@
         editing = null; toast('Saved.');
         if (back) { tab = 'artists'; data = await api.load({drafts: true}); editing = {kind: 'artists', record: {...data.artists.find(a => a.id === back)}}; return draw(); }
         await reload();
-      } catch (err) { btn.disabled = false; toast(err.message); }
+      } catch (err) { btn.disabled = false; toast(kind === 'posts' && /posts|schema cache|does not exist/i.test(err.message) ? 'The Journal needs its database table first: run migration 007 in Supabase.' : err.message); }
     };
   }
 

@@ -17,6 +17,8 @@
      mixes   {id, title, artist, date, duration, tags, artwork, audioUrl, published, kind ('mix'|'track'), artistIds, description}
      artists {id, name, role, kind, location, tags, bio, photo, website, placeholder, published}
      gallery {id, image, thumb, caption, place, date, credit, published}
+     posts   {id, title, kind ('article'|'interview'|'review'|'notes'|'news'), author, date, cover, coverCredit, excerpt,
+              body, mixIds, artistIds, published}   (the Journal)
 
    Local mode (no supabaseUrl in config): content lives in this browser (same storage as the mockups),
    sign-in is a local stand-in, and live() reports off air. Supabase mode: content comes from the
@@ -25,7 +27,9 @@
   const cfg = window.TEXTURES_CONFIG || {};
   // The 64 kbps data-saver stream sits beside the main one (…/live → …/lite) unless config says otherwise.
   const liteUrl = () => cfg.liteUrl || (cfg.streamUrl ? cfg.streamUrl.replace(/\/live$/, '/lite') : '');
-  const KINDS = ['shows', 'mixes', 'artists', 'gallery'];
+  const KINDS = ['shows', 'mixes', 'artists', 'gallery', 'posts'];
+  const POST_KINDS = ['article', 'interview', 'review', 'notes', 'news'];
+  const ids = v => (Array.isArray(v) ? v.map(String) : []);
   const listeners = new Set();
   const emit = what => listeners.forEach(fn => { try { fn(what); } catch { /* a design's handler failed */ } });
   const clone = v => JSON.parse(JSON.stringify(v));
@@ -37,14 +41,16 @@
     mixes: r => ({id: r.id, title: r.title, artist: r.artist, mix_date: r.date, duration: r.duration || '', tags: r.tags || '', artwork: r.artwork || '', audio_url: r.audioUrl || '', published: !!r.published, position: r.position ?? 0, kind: r.kind === 'track' ? 'track' : 'mix', artist_ids: Array.isArray(r.artistIds) ? r.artistIds : [], description: r.description || ''}),
     artists: r => ({id: r.id, name: r.name, role: r.role || '', kind: r.kind || '', location: r.location || '', tags: r.tags || '', bio: r.bio || '', photo: r.photo || '', website: r.website || '', placeholder: !!r.placeholder, published: !!r.published, position: r.position ?? 0}),
     gallery: r => ({id: r.id, image: r.image, thumb: r.thumb || '', caption: r.caption, place: r.place || '', photo_date: r.date || null, credit: r.credit || '', published: !!r.published, position: r.position ?? 0}),
+    posts: r => ({id: r.id, title: r.title, kind: POST_KINDS.includes(r.kind) ? r.kind : 'article', author: r.author || '', post_date: r.date || new Date().toISOString().slice(0, 10), cover: r.cover || '', cover_credit: r.coverCredit || '', excerpt: r.excerpt || '', body: r.body || '', mix_ids: ids(r.mixIds), artist_ids: ids(r.artistIds), published: !!r.published, position: r.position ?? 0}),
   };
   const fromRow = {
     shows: r => ({id: r.id, title: r.title, artist: r.artist, date: r.show_date, start: (r.start_time || '').slice(0, 5), end: (r.end_time || '').slice(0, 5), tags: r.tags, description: r.description, poster: r.poster, published: r.published, featured: r.featured, position: r.position}),
     mixes: r => ({id: r.id, title: r.title, artist: r.artist, date: r.mix_date, duration: r.duration, tags: r.tags, artwork: r.artwork, audioUrl: r.audio_url, published: r.published, position: r.position, kind: r.kind || 'mix', artistIds: r.artist_ids || [], description: r.description || ''}),
     artists: r => ({id: r.id, name: r.name, role: r.role, kind: r.kind, location: r.location, tags: r.tags, bio: r.bio, photo: r.photo, website: r.website, placeholder: r.placeholder, published: r.published, position: r.position}),
     gallery: r => ({id: r.id, image: r.image, thumb: r.thumb, caption: r.caption, place: r.place, date: r.photo_date || '', credit: r.credit, published: r.published, position: r.position}),
+    posts: r => ({id: r.id, title: r.title, kind: r.kind || 'article', author: r.author || '', date: r.post_date, cover: r.cover || '', coverCredit: r.cover_credit || '', excerpt: r.excerpt || '', body: r.body || '', mixIds: r.mix_ids || [], artistIds: r.artist_ids || [], published: r.published, position: r.position}),
   };
-  const ORDER = {shows: 'show_date.asc', mixes: 'mix_date.desc', artists: 'position.asc,name.asc', gallery: 'position.asc'};
+  const ORDER = {shows: 'show_date.asc', mixes: 'mix_date.desc', artists: 'position.asc,name.asc', gallery: 'position.asc', posts: 'post_date.desc,updated_at.desc'};
 
   // --- Local mode: the mockups' browser storage, so their editor and the designs share content. ---
   const LOCAL_KEY = 'textures.mockups.v1';
@@ -118,11 +124,12 @@
       const filter = drafts ? '' : '&published=eq.true';
       const [stationRows, ...lists] = await Promise.all([
         call('/rest/v1/station?select=*&id=eq.1'),
-        ...KINDS.map(k => call(`/rest/v1/${k}?select=*${filter}&order=${ORDER[k]}`)),
+        // The Journal is newer (migration 007): if its table isn't there yet, the rest of the site still loads.
+        ...KINDS.map(k => call(`/rest/v1/${k}?select=*${filter}&order=${ORDER[k]}`).catch(e => { if (k === 'posts') return []; throw e; })),
       ]);
       const s = stationRows[0] || {};
       const out = {station: {tagline: s.tagline || '', intro: s.intro || '', hours: s.hours || '', live: !!s.live}};
-      KINDS.forEach((k, i) => { out[k] = lists[i].map(fromRow[k]); });
+      KINDS.forEach((k, i) => { out[k] = (lists[i] || []).map(fromRow[k]); });
       return out;
     },
     async save(kind, record) {

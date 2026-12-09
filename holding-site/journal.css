@@ -1,0 +1,55 @@
+/* Journal: black and white like the rest of the site. Headlines in Space Grotesk, long reads in the phone's own serif
+   (no extra font to download). Covers keep their colours. */
+.journal .filters { border-bottom: 1px solid var(--line); }
+
+/* ---- The list ---- */
+.jlead { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); text-decoration: none; border-bottom: 1px solid var(--line); }
+.jlead .jpic { aspect-ratio: 3 / 2; overflow: hidden; background: var(--soft); border-right: 1px solid var(--line); }
+.jlead .jtxt { padding: clamp(16px, 3vw, 36px); align-self: end; }
+.jlead h2 { margin: 10px 0 12px; font: 700 clamp(32px, 5vw, 72px)/.92 var(--head); text-transform: uppercase; letter-spacing: -.03em; overflow-wrap: anywhere; }
+.jpic img, .jpic .nocover { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .5s ease; }
+a:hover .jpic img, a:focus-visible .jpic img { transform: scale(1.03); }
+.nocover { display: grid !important; place-items: center; background: var(--ink); color: var(--paper); font: 700 clamp(18px, 3vw, 28px) var(--head); text-transform: uppercase; letter-spacing: .08em; }
+.jgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); border-bottom: 1px solid var(--line); }
+.jcard { display: block; text-decoration: none; padding: 0 0 18px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+.jcard .jpic { aspect-ratio: 3 / 2; overflow: hidden; background: var(--soft); border-bottom: 1px solid var(--line); }
+.jcard .jmeta, .jcard h2, .jcard p { padding: 0 14px; }
+.jcard h2 { margin: 6px 0 8px; font: 700 clamp(20px, 2.4vw, 28px)/1.02 var(--head); text-transform: uppercase; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.jmeta { margin: 14px 0 0; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .1em; color: var(--grey); }
+.jex { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
+.jby { margin: 0; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .08em; }
+
+/* ---- One piece ---- */
+.jpiece { border-bottom: 1px solid var(--line); }
+.jhead { max-width: 980px; padding: clamp(18px, 4vw, 48px) 16px clamp(18px, 3vw, 32px); }
+.jhead .back { font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .08em; text-decoration: none; }
+.jhead h1 { margin: 14px 0 16px; font: 700 clamp(38px, 7.5vw, 104px)/.9 var(--head); text-transform: uppercase; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.jstand { margin: 0 0 18px; max-width: 40ch; font: 400 clamp(19px, 2.4vw, 26px)/1.35 Georgia, 'Iowan Old Style', 'Times New Roman', serif; }
+.jhead .jby { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.jshare { border: 1px solid var(--ink); background: var(--paper); padding: 6px 12px; min-height: 36px; cursor: pointer; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .08em; }
+.jshare:hover, .jshare:focus-visible { background: var(--ink); color: var(--paper); }
+.jcover { margin: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--soft); }
+.jcover img { display: block; width: 100%; max-height: 82svh; object-fit: cover; }
+.jcover figcaption, .jbody figcaption { padding: 8px 16px; font-size: 13px; color: var(--grey); }
+.jbody { max-width: 680px; margin: 0 auto; padding: clamp(24px, 5vw, 56px) 16px clamp(28px, 5vw, 56px); font: 400 19px/1.65 Georgia, 'Iowan Old Style', 'Times New Roman', serif; }
+.jbody p { margin: 0 0 1.1em; }
+.jbody p.q { font: 700 18px/1.45 var(--head); margin-top: 1.6em; }
+.jbody h2 { margin: 1.8em 0 .6em; font: 700 clamp(24px, 3vw, 32px)/1.05 var(--head); text-transform: uppercase; letter-spacing: -.01em; }
+.jbody h3 { margin: 1.6em 0 .5em; font: 700 18px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.jbody a { color: var(--ink); text-underline-offset: 3px; }
+.jbody blockquote { margin: 1.6em 0; padding: 0 0 0 18px; border-left: 4px solid var(--ink); font: 700 clamp(22px, 3vw, 30px)/1.2 var(--head); }
+.jbody blockquote p { margin: 0; }
+.jbody ul { padding-left: 1.2em; margin: 0 0 1.1em; }
+.jbody figure { margin: 1.8em -16px; }
+.jbody figure img { display: block; width: 100%; height: auto; }
+@media (min-width: 900px) { .jbody figure { margin-left: -120px; margin-right: -120px; } }
+.jpeople { max-width: 680px; margin: 0 auto; padding: 0 16px 36px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.jpeople span { font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .1em; color: var(--grey); margin-right: 4px; }
+.jpeople a { border: 1px solid var(--ink); padding: 6px 12px; text-decoration: none; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.jpeople a:hover, .jpeople a:focus-visible { background: var(--ink); color: var(--paper); }
+
+@media (max-width: 720px) {
+  .jlead { grid-template-columns: 1fr; }
+  .jlead .jpic { border-right: 0; border-bottom: 1px solid var(--line); }
+  .jbody { font-size: 18px; }
+}

@@ -5,6 +5,7 @@
   const img = v => { const s = String(v || ''); if (/^assets\/[\w./-]+$/i.test(s)) return s; try { const u = new URL(s); return u.protocol === 'https:' ? u.href : ''; } catch { return ''; } };
   const link = v => { try { const u = new URL(v); return ['https:', 'http:'].includes(u.protocol) ? u.href : ''; } catch { return ''; } };
   const id = new URLSearchParams(location.search).get('a');
+  const KIND = {article: 'Article', interview: 'Interview', review: 'Review', notes: 'Show notes', news: 'News'};
   TexturesAPI.load().then(d => {
     const byId = new Map(d.artists.map(a => [a.id, a]));
     const a = id && byId.get(id);
@@ -16,6 +17,7 @@
     }
     document.title = `Textures · ${a.name}`;
     const theirs = d.mixes.filter(m => (m.artistIds || []).includes(a.id));
+    const pieces = (d.posts || []).filter(p => (p.artistIds || []).includes(a.id));
     main.innerHTML = `<article class="profile">
         <div class="ppic">${img(a.photo) ? `<img src="${esc(img(a.photo))}" alt="${esc(a.name)}">` : ''}</div>
         <div class="pinfo"><a class="back" href="artists.html">← All artists</a>
@@ -24,7 +26,8 @@
           ${a.bio ? `<p class="bio">${esc(a.bio)}</p>` : ''}
           ${link(a.website) ? `<a class="site" href="${esc(link(a.website))}" rel="noopener" target="_blank">Website ↗</a>` : ''}
         </div></article>
-      ${theirs.length ? `<h2 class="subhead">Songs &amp; mixes</h2><ol class="mixlist" id="list">${TexturesPlayer.rows(theirs, byId)}</ol>` : ''}`;
+      ${theirs.length ? `<h2 class="subhead">Songs &amp; mixes</h2><ol class="mixlist" id="list">${TexturesPlayer.rows(theirs, byId)}</ol>` : ''}
+      ${pieces.length ? `<h2 class="subhead">In the journal</h2><ul class="jlinks">${pieces.map(p => `<li><a href="journal.html?p=${encodeURIComponent(p.id)}"><span>${esc(KIND[p.kind] || 'Article')}</span>${esc(p.title)}</a></li>`).join('')}</ul>` : ''}`;
     if (theirs.length) TexturesPlayer.bind(document.getElementById('list'), theirs, byId);
   }).catch(e => { main.innerHTML = `<p class="empty">Couldn’t load right now. ${esc(e.message)}</p>`; });
 })();

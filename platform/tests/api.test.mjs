@@ -36,7 +36,7 @@ function browser(config, fetchImpl) {
     assert.equal(changes, 2);
   });
   await ok('remove deletes', async () => { await api.remove('shows', 's3'); assert.equal((await api.load({drafts: true})).shows.length, 2); });
-  await ok('unknown content types are refused', async () => { await assert.rejects(api.save('posts', {id: 'x'}), /Unknown content type/); });
+  await ok('unknown content types are refused', async () => { await assert.rejects(api.save('secrets', {id: 'x'}), /Unknown content type/); });
   await ok('local live() reports off air', async () => assert.equal((await api.live()).live, false));
   await ok('local sign-in is a stand-in session', async () => { await api.signIn('me@example.org'); assert.equal(api.session().local, true); await api.signOut(); assert.equal(api.session(), null); });
 }
@@ -58,7 +58,7 @@ function browser(config, fetchImpl) {
     if (u.pathname === '/auth/v1/token') return JSON.parse(opts.body).password === 'right' ? reply({access_token: 'jwt-123', refresh_token: 'r', expires_at: Math.floor(Date.now() / 1000) + 3600, user: {email: 'a@b.c'}}) : reply({error: 'invalid'}, 400);
     if (u.hostname === 'relay.test') return reply({live: true, source: 'browser', since: '2026-12-08T16:00:00Z', title: 'Live wires', dj: 'Wanjiru', listeners: 42});
     const table = u.pathname.replace('/rest/v1/', '');
-    if ((opts.method || 'GET') === 'GET') return reply(db[table]);
+    if ((opts.method || 'GET') === 'GET') return table in db ? reply(db[table]) : reply({message: `relation "public.${table}" does not exist`}, 404);
     if (opts.method === 'POST') return reply(JSON.parse(opts.body));
     return reply(null, 204);
   };
@@ -70,6 +70,7 @@ function browser(config, fetchImpl) {
     assert.deepEqual({date: d.shows[0].date, start: d.shows[0].start, end: d.shows[0].end}, {date: '2026-12-08', start: '19:00', end: '22:00'});
     assert.equal(d.gallery[0].date, '2026-11-01');
   });
+  await ok('the site still loads before the Journal table exists (migration 007)', async () => { const d = await api.load(); assert.equal(d.posts.length, 0); assert.equal(d.shows.length, 1); });
   await ok('public load asks for published rows with the anon key', () => {
     const shows = calls.find(c => c.url.includes('/rest/v1/shows'));
     assert.match(shows.url, /published=eq\.true/);
@@ -95,6 +96,7 @@ function browser(config, fetchImpl) {
       mixes: {id: '1', title: 't', artist: 'a', date: '2026-11-24', duration: '1 hr', tags: '', artwork: '', audioUrl: 'https://m/x.mp3', published: false, position: 2, kind: 'track', artistIds: ['a1', 'a2'], description: 'notes'},
       artists: {id: '1', name: 'n', role: 'r', kind: 'DJ', location: 'l', tags: '', bio: '', photo: '', website: 'https://x', placeholder: false, published: true, position: 1},
       gallery: {id: '1', image: 'i', thumb: 't', caption: 'c', place: 'p', date: '2026-11-01', credit: 'c', published: true, position: 3},
+      posts: {id: '1', title: 't', kind: 'interview', author: 'Wanjiru', date: '2026-12-09', cover: 'https://x/c.jpg', coverCredit: 'Photo: A', excerpt: 'e', body: '## Hi\n\ntext', mixIds: ['m1'], artistIds: ['a1'], published: true, position: 0},
     };
     // Plain copies: objects made inside the sandbox have a different prototype, which strict comparison counts.
     const plain = o => JSON.parse(JSON.stringify(o));
