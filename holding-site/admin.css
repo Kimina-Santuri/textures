@@ -19,7 +19,10 @@
 .tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .tabs button { flex: none; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; padding: 14px 16px; border: 0; border-right: 1px solid var(--line); background: var(--paper); cursor: pointer; }
 .tabs button[aria-selected=true] { background: var(--ink); color: var(--paper); }
-.pane { padding: 16px; max-width: 980px; }
+/* Tabs centred when they fit; when they don't, they still scroll from the first one (auto margins, not justify). */
+.tabs button:first-child { margin-left: auto; border-left: 1px solid var(--line); }
+.tabs button:last-child { margin-right: auto; }
+.pane { padding: 16px; max-width: 980px; margin: 0 auto; }   /* the editor sits in a centred column */
 .pane-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
 .pane-head h2 { margin: 0; font: 700 22px var(--head); text-transform: uppercase; }
 .rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
@@ -102,7 +105,7 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .offadd { border-top: 1px solid var(--ink); padding-top: 12px; }
 
 /* Go live tab: BUTT instructions */
-.butt { margin: 24px 0; border: 1px solid var(--line, #ccc); padding: 0 16px; max-width: 760px; }
+.butt { margin: 24px 0; border: 1px solid var(--line, #ccc); padding: 0 16px; }
 .butt summary { cursor: pointer; padding: 14px 0; font: 700 14px var(--head); text-transform: uppercase; letter-spacing: .06em; }
 .butt[open] { padding-bottom: 12px; }
 .butt h4 { margin: 18px 0 6px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .06em; }
