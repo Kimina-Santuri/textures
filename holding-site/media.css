@@ -99,3 +99,28 @@ body.has-player { padding-bottom: 72px; }
 .jlinks a { display: flex; gap: 14px; align-items: baseline; padding: 14px 16px; text-decoration: none; font: 700 clamp(17px, 2.2vw, 22px)/1.15 var(--head); text-transform: uppercase; }
 .jlinks a:hover, .jlinks a:focus-visible { background: var(--soft); }
 .jlinks span { flex: none; font-size: 11px; letter-spacing: .1em; color: var(--grey); border: 1px solid var(--ink); padding: 3px 7px; }
+
+/* ---- Featured mix (top of the Mixes page): the cover large, in its own colours ---- */
+#feature:empty { display: none; }
+.mfeat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); border-bottom: 1px solid var(--line); }
+.mfeat .fcover { aspect-ratio: 1; background: var(--soft); border-right: 1px solid var(--line); overflow: hidden; }
+.mfeat .fcover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mfeat .finfo { padding: clamp(18px, 4vw, 48px); display: flex; flex-direction: column; justify-content: flex-end; gap: 0; }
+.flabel { margin: 0 0 12px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .14em; }
+.flabel::before { content: ''; display: inline-block; width: 9px; height: 9px; background: var(--ink); margin-right: 8px; vertical-align: 1px; }
+.mfeat h2 { margin: 0 0 14px; font: 700 clamp(44px, 7.5vw, 120px)/.86 var(--head); text-transform: uppercase; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.fwho { margin: 0 0 6px; font: 700 clamp(17px, 2vw, 22px) var(--head); text-transform: uppercase; }
+.fwho a { color: var(--ink); text-underline-offset: 4px; }
+.fmeta { margin: 0 0 22px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; color: var(--grey); }
+.facts { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.fplay { width: 88px; height: 88px; border-radius: 50%; border: 0; background: var(--ink); color: var(--paper); display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .15s ease; }
+.fplay svg { width: 34px; height: 34px; }
+.fplay:hover, .fplay:focus-visible { transform: scale(1.06); }
+.fdl { border: 1px solid var(--ink); padding: 10px 16px; min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .08em; }
+.fdl:hover, .fdl:focus-visible { background: var(--ink); color: var(--paper); }
+.mfeat .mdesc { margin-top: 18px; }
+@media (max-width: 720px) {
+  .mfeat { grid-template-columns: 1fr; }
+  .mfeat .fcover { border-right: 0; border-bottom: 1px solid var(--line); }
+  .fplay { width: 72px; height: 72px; }
+}

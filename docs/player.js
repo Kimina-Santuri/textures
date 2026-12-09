@@ -32,6 +32,24 @@
     }).join('');
   }
 
+  // The featured mix at the top of the Mixes page: a big cover, the title, who played and a big play button.
+  function feature(m, artistsById) {
+    const src = audioOk(m.audioUrl), pic = imgOk(m.artwork);
+    return `<article class="mfeat" data-id="${esc(m.id)}">
+      <div class="fcover">${pic ? `<img src="${esc(pic)}" alt="${esc(m.title)} cover" decoding="async" fetchpriority="high">` : ''}</div>
+      <div class="finfo">
+        <p class="flabel">Latest ${m.kind === 'track' ? 'track' : 'mix'}</p>
+        <h2>${esc(m.title)}</h2>
+        <p class="fwho">${credit(m, artistsById)}</p>
+        <p class="fmeta">${esc([day(m.date), m.duration].filter(Boolean).join(' · '))}</p>
+        <div class="facts">
+          ${src ? `<button class="fplay" type="button" data-play="${esc(m.id)}" aria-label="Play ${esc(m.title)}">${svg('play')}</button>` : ''}
+          ${src ? `<a class="fdl" href="${esc(src)}" download>Download</a>` : ''}
+        </div>
+        ${m.description ? `<details class="mdesc"><summary>Notes</summary><p>${esc(m.description)}</p></details>` : ''}
+      </div></article>`;
+  }
+
   // ---------------------------------------------------------------- the bar
   let bar, audio, items = new Map(), currentId = null, seeking = false;
   function ensureBar() {
@@ -72,7 +90,7 @@
       const on = playing && b.dataset.play === currentId;
       b.innerHTML = svg(on ? 'pause' : 'play');
       b.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${items.get(b.dataset.play)?.title || ''}`);
-      b.closest('.mix')?.classList.toggle('now', b.dataset.play === currentId);
+      b.closest('.mix, .mfeat')?.classList.toggle('now', b.dataset.play === currentId);
     });
   }
   function play(id) {
@@ -102,5 +120,5 @@
     root.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) play(b.dataset.play); });
     sync();
   }
-  window.TexturesPlayer = {rows, bind, play};
+  window.TexturesPlayer = {rows, feature, bind, play};
 })();
