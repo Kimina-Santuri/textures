@@ -32,6 +32,19 @@
     }).join('');
   }
 
+  // Mixes page: everything after the featured mix as a wall of square tiles (like the Gallery), newest first. The
+  // cover fills the tile (or the type on black without one); title, who and date sit over the bottom.
+  function tiles(list, artistsById) {
+    return list.map(m => {
+      const src = audioOk(m.audioUrl), pic = imgOk(m.artwork);
+      return `<article class="mtile" data-id="${esc(m.id)}">
+        ${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : `<div class="tnone" aria-hidden="true">${m.kind === 'track' ? 'Track' : 'Mix'}</div>`}
+        <div class="tcap"><h2>${esc(m.title)}</h2><p>${credit(m, artistsById)}</p><p class="tmeta">${esc([day(m.date), m.duration].filter(Boolean).join(' · '))}</p></div>
+        ${src ? `<button class="tplay" type="button" data-play="${esc(m.id)}" aria-label="Play ${esc(m.title)}">${svg('play')}</button>` : ''}
+      </article>`;
+    }).join('');
+  }
+
   // The featured mix at the top of the Mixes page: a big cover, the title, who played and a big play button.
   function feature(m, artistsById) {
     const src = audioOk(m.audioUrl), pic = imgOk(m.artwork);
@@ -90,7 +103,7 @@
       const on = playing && b.dataset.play === currentId;
       b.innerHTML = svg(on ? 'pause' : 'play');
       b.setAttribute('aria-label', `${on ? 'Pause' : 'Play'} ${items.get(b.dataset.play)?.title || ''}`);
-      b.closest('.mix, .mfeat')?.classList.toggle('now', b.dataset.play === currentId);
+      b.closest('.mix, .mfeat, .mtile')?.classList.toggle('now', b.dataset.play === currentId);
     });
   }
   function play(id) {
@@ -120,5 +133,5 @@
     root.addEventListener('click', e => { const b = e.target.closest('[data-play]'); if (b) play(b.dataset.play); });
     sync();
   }
-  window.TexturesPlayer = {rows, feature, bind, play};
+  window.TexturesPlayer = {rows, tiles, feature, bind, play};
 })();

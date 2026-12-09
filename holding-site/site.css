@@ -134,3 +134,9 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .pic.cover .mono-img { filter: none; }   /* mix covers keep their colours */
 /* The Journal link stays out of the menus until a first piece is published (textures-api.js adds .on). */
 .nav-journal:not(.on) { display: none !important; }
+
+/* Home: the latest mix (same featured block as the Mixes page) */
+.block > h2 a { color: var(--ink); text-decoration: none; letter-spacing: .08em; }
+.block > h2 a:hover, .block > h2 a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+#latest .mfeat { border-bottom: 0; }
+#latest .flabel { display: none; }   /* the section heading already says "Latest mix" */

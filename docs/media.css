@@ -124,3 +124,35 @@ body.has-player { padding-bottom: 72px; }
   .mfeat .fcover { border-right: 0; border-bottom: 1px solid var(--line); }
   .fplay { width: 72px; height: 72px; }
 }
+
+/* Mixes page: the featured mix at about half the height (user, 2026-12-09); the home page keeps the large one. */
+#feature .mfeat { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+#feature .mfeat .finfo { padding: clamp(16px, 2.6vw, 32px); }
+#feature .mfeat h2 { font-size: clamp(36px, 5vw, 76px); margin-bottom: 10px; }
+#feature .flabel { margin-bottom: 8px; }
+#feature .fmeta { margin-bottom: 14px; }
+#feature .fplay { width: 64px; height: 64px; }
+#feature .fplay svg { width: 26px; height: 26px; }
+@media (max-width: 720px) {
+  #feature .mfeat { grid-template-columns: 1fr; }
+  #feature .mfeat .fcover { aspect-ratio: 2 / 1; }
+  #feature .mfeat .fcover img { object-position: 50% 45%; }
+}
+
+/* Mixes page: older mixes tile up like the Gallery, newest first; covers in colour, text over a dark fade. */
+.mtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 2px; padding: 2px 0; }
+.mtiles:empty { padding: 0; }
+.mtile { position: relative; aspect-ratio: 1; overflow: hidden; background: #111; color: var(--paper); }
+.mtile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s cubic-bezier(.34, 1.56, .64, 1); }
+.mtile:hover img, .mtile:focus-within img, .mtile.now img { transform: scale(1.05); }
+.mtile .tnone { position: absolute; top: 14px; left: 14px; font: 700 13px var(--head); text-transform: uppercase; letter-spacing: .14em; border: 1px solid var(--paper); padding: 4px 8px; }
+.mtile .tcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 48px 14px 14px; background: linear-gradient(transparent, rgba(0, 0, 0, .82)); }
+.mtile h2 { margin: 0 0 4px; padding-right: 64px; font: 700 clamp(18px, 2vw, 24px)/1.02 var(--head); text-transform: uppercase; overflow-wrap: anywhere; }
+.mtile p { margin: 0; padding-right: 64px; font-size: 13px; color: #e6e6e6; }
+.mtile p a { color: var(--paper); text-underline-offset: 3px; }
+.mtile .tmeta { margin-top: 4px; font: 700 11px var(--head); text-transform: uppercase; letter-spacing: .08em; color: #cfcfcf; }
+.tplay { position: absolute; right: 14px; bottom: 14px; width: 52px; height: 52px; border-radius: 50%; border: 0; background: var(--paper); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; transition: transform .15s ease; }
+.tplay svg { width: 20px; height: 20px; }
+.tplay:hover, .tplay:focus-visible { transform: scale(1.08); }
+@media (max-width: 640px) { .mtiles { grid-template-columns: 1fr 1fr; } .mtile h2 { font-size: 15px; padding-right: 0; } .mtile p { padding-right: 0; } .mtile .tcap { padding: 40px 10px 54px; } .tplay { width: 40px; height: 40px; right: 10px; bottom: 10px; } .tplay svg { width: 16px; height: 16px; } }
+@media (prefers-reduced-motion: reduce) { .mtile img { transition: none; } }

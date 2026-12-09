@@ -56,6 +56,14 @@
         <div class="cap"><h3>${esc(m.title)}</h3><p>${esc(m.artist)}${m.duration ? ` · ${esc(m.duration)}` : ''}</p><p>${esc(day(m.date, {day: 'numeric', month: 'short', year: 'numeric'}))}</p></div></article>`).join('')}</div>`
       : '<p class="empty">Recordings of past shows will appear here.</p>';
     mixes = new Map(d.mixes.map(m => [m.id, m]));
+    // The latest mix (newest with a cover, else newest with audio), large, played through the live bar's player so
+    // the stream and the mix never play at once.
+    const lead = d.mixes.find(m => m.artwork && m.audioUrl) || d.mixes.find(m => m.audioUrl);
+    if ($('latest') && lead && window.TexturesPlayer) {
+      $('latest-mix').innerHTML = TexturesPlayer.feature(lead, new Map(d.artists.map(a => [a.id, a])));
+      $('latest').hidden = false;
+      icon(!audio.paused);
+    }
 
     if ($('artist-list')) $('artist-list').innerHTML = d.artists.length ? `<div class="tiles">${d.artists.map(a => `<article class="tile">
         <div class="pic">${picture(img(a.photo), a.name)}</div>
@@ -81,8 +89,8 @@
       $('viewer').showModal();
       return;
     }
-    const m = e.target.closest('[data-mix]');
-    if (m) playMix(mixes.get(m.dataset.mix));
+    const m = e.target.closest('[data-mix], [data-play]');
+    if (m) playMix(mixes.get(m.dataset.mix || m.dataset.play));
   });
   if ($('viewer')) $('viewer-close').addEventListener('click', () => $('viewer').close());
   if ($('viewer')) $('viewer').addEventListener('click', e => { if (e.target === $('viewer')) $('viewer').close(); });
@@ -100,6 +108,8 @@
     return `${saver.checked && lite ? lite : main}?t=${Date.now()}`;   // fresh connection: start at "now"
   };
   const icon = on => {
+    // The latest-mix button shows pause only while that mix plays.
+    document.querySelectorAll('[data-play]').forEach(b => { const me = on && mode === b.dataset.play; b.innerHTML = me ? `<svg viewBox="0 0 24 24" aria-hidden="true">${PAUSE}</svg>` : `<svg viewBox="0 0 24 24" aria-hidden="true">${PLAY}</svg>`; b.closest('.mfeat')?.classList.toggle('now', me); });
     $('playicon').innerHTML = on ? PAUSE : PLAY; $('play').setAttribute('aria-label', on ? 'Pause' : 'Play the live stream');
     // Off air the button says so (pressing it still plays the off-air music).
     if ($('heroplay')) { $('heroicon').innerHTML = on ? PAUSE : PLAY; $('herotext').textContent = on ? 'Pause' : status.live ? 'Listen live' : 'Off air'; $('heroplay').classList.toggle('playing', on); $('heroplay').classList.toggle('offair', !status.live); $('heroplay').setAttribute('aria-label', on ? 'Pause' : status.live ? 'Listen live' : 'Off air: play the off-air music'); }
