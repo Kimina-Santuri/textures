@@ -1,0 +1,11 @@
+[Unit]
+Description=Textures: copy Cloudflare's numbers for textures.co.ke into Supabase
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=textures
+EnvironmentFile=/etc/textures/relay.env
+ExecStart=/usr/bin/node /opt/textures/relay/cf-stats.mjs
+Nice=10

@@ -153,6 +153,11 @@
         if (page.length < 10000) return out;
       }
     },
+    // Staff only (migration 010): Cloudflare's daily numbers for textures.co.ke, copied hourly by the radio server.
+    async cloudflare(days = 60) {
+      const since = days === 'all' ? '2000-01-01' : new Date(Date.now() - Math.max(1, Math.min(4000, Number(days) || 60)) * 864e5).toISOString().slice(0, 10);
+      return call(`/rest/v1/cf_daily?select=day,requests,page_views,uniques,bytes,cached,threats,countries&day=gte.${since}&order=day.asc&limit=5000`);
+    },
     // Staff only (row-level security): past shows with their listener numbers, newest first.
     async broadcasts(limit = 50) {
       const n = Math.max(1, Math.min(500, Number(limit) || 50));
@@ -201,6 +206,8 @@
     live: () => impl.live(),
     broadcasts: limit => (impl.broadcasts ? impl.broadcasts(limit) : Promise.resolve([])),
     stats: days => (impl.stats ? impl.stats(days) : Promise.resolve([])),
+    // Cloudflare's numbers (empty until migration 010 and the server's token are in place).
+    cloudflare: days => (impl.cloudflare ? impl.cloudflare(days).catch(() => []) : Promise.resolve([])),
     // Adds one to a daily count (migration 008): no cookies, no ids, fire and forget (never slows the page).
     count(kind, key = '') {
       if (mode !== 'supabase' || typeof fetch !== 'function') return;

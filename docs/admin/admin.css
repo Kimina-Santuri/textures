@@ -166,3 +166,13 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .onote { margin-top: 10px; max-width: 70ch; }
 .otile span small { display: inline; font: 400 13px system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
 .oacts { display: flex; gap: 6px; flex-wrap: wrap; }
+/* Overview: Textures' own count and Cloudflare side by side (stacked on phones) */
+.opair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: stretch; }
+.opair > .osec { display: flex; flex-direction: column; } .opair .ochart { margin-top: auto; }
+.osrc { align-self: flex-start; display: inline-block; font: 700 10px var(--head); text-transform: uppercase; letter-spacing: .1em; padding: 3px 8px; border: 1px solid var(--ink); margin-bottom: 8px; }
+.ominis { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); border: 1px solid var(--line); margin: 4px 0 14px; }
+.ominis div { padding: 10px 12px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 0 -1px -1px 0; }
+.ominis small { display: block; font: 700 10px var(--head); text-transform: uppercase; letter-spacing: .1em; }
+.ominis b { display: block; font: 700 24px/1.15 var(--head); margin-top: 4px; }
+.ominis span { color: var(--grey); font-size: 12px; }
+@media (max-width: 860px) { .opair { grid-template-columns: 1fr; } }

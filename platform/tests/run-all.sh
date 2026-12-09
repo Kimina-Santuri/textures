@@ -8,6 +8,7 @@ echo "== content interface"; node tests/api.test.mjs | tail -1
 echo "== relay";             node tests/relay.test.mjs | tail -1
 echo "== icecast";           node tests/icecast.test.mjs | tail -1
 echo "== journal";           node tests/journal.test.mjs | tail -1
+echo "== cloudflare copy";   node tests/cf-stats.test.mjs | tail -1
 echo "== database"
 if [[ -d "${TEXTURES_QA_ROOT:-/private/tmp/textures-qa}/node_modules/@electric-sql/pglite" ]]; then node tests/schema.test.mjs 2>/dev/null | tail -1
 else echo "Skipped: PGlite not installed (npm install --prefix /private/tmp/textures-qa @electric-sql/pglite)"; fi

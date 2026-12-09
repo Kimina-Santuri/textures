@@ -1,0 +1,10 @@
+[Unit]
+Description=Textures: copy Cloudflare's numbers every hour
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=5min
+
+[Install]
+WantedBy=timers.target

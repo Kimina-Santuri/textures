@@ -461,11 +461,12 @@
   // server (per show, and per hour on air).
   async function overviewView(pane) {
     pane.innerHTML = '<div class="pane-head"><h2>Overview</h2></div><p class="empty">Loading…</p>';
-    const [st, bc, lv] = await Promise.allSettled([api.stats(70), api.broadcasts(500), api.live()]);
+    const [st, bc, lv, cfr] = await Promise.allSettled([api.stats(70), api.broadcasts(500), api.live(), api.cloudflare(40)]);
     if (tab !== 'overview') return;
     const stats = st.status === 'fulfilled' ? st.value || [] : [];
     const shows = bc.status === 'fulfilled' ? bc.value || [] : [];
     const live = lv.status === 'fulfilled' ? lv.value : null;
+    const cfDays = cfr.status === 'fulfilled' ? cfr.value || [] : [];
     const nbo = d => d.toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
     const today = nbo(new Date());
     const ago = n => nbo(new Date(Date.now() - n * 864e5));
@@ -504,6 +505,21 @@
     const drafts = k => c(k).length - pub(k);
     const upcoming = c('shows').filter(r => r.date && r.date >= today && r.published !== false).length;
 
+    // Cloudflare's numbers for textures.co.ke (migration 010; UTC days), same 30 days
+    const utc = n => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+    const cfDayList = Array.from({length: 30}, (_, i) => utc(29 - i));
+    const cfIn = cfDays.filter(r => r.day >= cfDayList[0]);
+    const cfTot = f => cfIn.reduce((t, r) => t + Number(r[f] || 0), 0);
+    const cfCountries = (() => { const m = new Map(); cfIn.forEach(r => Object.entries(r.countries || {}).forEach(([k, v]) => m.set(k, (m.get(k) || 0) + v))); return [...m].sort((a, b) => b[1] - a[1]); })();
+    let region = k => k; try { const dn = new Intl.DisplayNames(['en'], {type: 'region'}); region = k => { try { return dn.of(k) || k; } catch { return k; } }; } catch {}
+    const cfPer = cfDayList.map(d => Number((cfIn.find(r => r.day === d) || {}).uniques || 0)), cfTop = Math.max(1, ...cfPer);
+    const cfChart = `<div class="ochart" role="img" aria-label="Cloudflare unique visitors per day, last 30 days">${cfDayList.map((d, i) => `<span title="${esc(new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}))}: ${cfPer[i]}" style="height:${Math.max(cfPer[i] ? 4 : 1, Math.round(cfPer[i] / cfTop * 100))}%"></span>`).join('')}</div>
+      <div class="oaxis"><span>${esc(new Date(cfDayList[0] + 'T12:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}))}</span><span>Today</span></div>`;
+    const gbs = b => b >= 1e9 ? (b / 1e9).toFixed(1) + ' GB' : Math.round(b / 1e6) + ' MB';
+    const cfCard = cfDays.length ? `<section class="osec"><span class="osrc">Cloudflare · all traffic</span><h3>Unique visitors per day <small>last 30 days</small></h3>
+        <div class="ominis"><div><small>Unique visitors</small><b>${n(cfTot('uniques'))}</b><span>each day, added up</span></div><div><small>Page views</small><b>${n(cfTot('page_views'))}</b></div><div><small>Requests</small><b>${n(cfTot('requests'))}</b><span>${cfTot('requests') ? Math.round(cfTot('cached') / cfTot('requests') * 100) + '% from cache' : ''}</span></div><div><small>Data served</small><b>${gbs(cfTot('bytes'))}</b></div><div><small>Threats blocked</small><b>${n(cfTot('threats'))}</b></div></div>
+        ${cfChart}<p class="ometa">Every device that reaches textures.co.ke, including search engines and bots, so it’s higher than the site’s own count. Website only (the radio stream isn’t counted here). Days follow UTC; copied every hour and kept beyond Cloudflare’s one-year limit. Starts ${esc(new Date(cfDays[0].day + 'T12:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'}))}.</p></section>`
+      : `<section class="osec"><span class="osrc">Cloudflare · all traffic</span><h3>Cloudflare <small>not connected yet</small></h3><p class="empty small">Cloudflare’s numbers for textures.co.ke appear here once migration 010 is run and the token is on the radio server (set-cloudflare-token.sh).</p></section>`;
     const v7 = sum('visit', ago(6)), v7b = sum('visit', ago(13), ago(7));
     const p7 = sum('play', ago(6)), p7b = sum('play', ago(13), ago(7));
     const phone = sum('device', days[0], today, 'phone'), computer = sum('device', days[0], today, 'computer');
@@ -520,12 +536,18 @@
         <div class="otile"><small>Most listeners at once</small><b>${n(best?.peak_listeners || 0)}</b><span>${best ? `${esc(best.title || 'A show')} · ${esc(when(best.started_at))}` : 'No shows yet'}</span></div>
       </div>
 
-      <section class="osec"><h3>Visitors per day <small>last 30 days · ${n(sum('visit', days[0]))} visitors, ${n(sum('view', days[0]))} pages</small></h3>${chart}</section>
+      <div class="opair">
+        <section class="osec"><span class="osrc">Textures’ own count · people</span><h3>Visitors per day <small>last 30 days</small></h3>
+          <div class="ominis"><div><small>Visitors</small><b>${n(sum('visit', days[0]))}</b><span>one browser, once a day</span></div><div><small>Pages viewed</small><b>${n(sum('view', days[0]))}</b></div><div><small>On phones</small><b>${phone + computer ? Math.round(phone / (phone + computer) * 100) + '%' : '–'}</b></div><div><small>Plays</small><b>${n(sum('play', days[0]))}</b></div><div><small>Downloads</small><b>${n(sum('download', days[0]))}</b></div></div>
+          ${chart}<p class="ometa">Counted by the site itself: no bots, no staff pages, nothing personal. Counting began on 9 Dec 2026.</p></section>
+        ${cfCard}
+      </div>
 
       <div class="ogrid">
         <section class="osec"><h3>Most visited pages <small>30 days</small></h3>${bars(byKey('view', days[0], pageName))}</section>
         <section class="osec"><h3>Where visitors come from <small>30 days</small></h3>${bars(byKey('ref', days[0], k => esc(k === 'direct' ? 'Typed in, an app or a saved link' : k)).slice(0, 8))}
           ${phone + computer ? `<p class="osplit"><span style="width:${Math.round(phone / (phone + computer) * 100)}%"></span></p><p class="ometa">${Math.round(phone / (phone + computer) * 100)}% on phones · ${Math.round(computer / (phone + computer) * 100)}% on computers</p>` : ''}</section>
+        ${cfCountries.length ? `<section class="osec"><span class="osrc">Cloudflare · all traffic</span><h3>Countries <small>requests, 30 days</small></h3>${bars(cfCountries.slice(0, 8).map(([k, v]) => [esc(region(k)), v]))}</section>` : ''}
         <section class="osec"><h3>Most played <small>30 days</small></h3>${bars(played)}
           <p class="ometa">Live stream pressed ${n(sum('play', days[0], today, 'live'))}× · off-air music ${n(sum('play', days[0], today, 'offair'))}×</p></section>
         <section class="osec"><h3>Listeners by hour on air <small>most at once, 30 days</small></h3>${hourList.length ? `<div class="ohours">${hourList.map(([h, v]) => `<span title="${h}:00 · ${v} listening" style="height:${Math.max(4, Math.round(v / hourTop * 100))}%"><em>${v}</em><i>${h}</i></span>`).join('')}</div>` : '<p class="empty small">Shows from now on are counted hour by hour.</p>'}</section>
@@ -557,17 +579,18 @@
   const saveFile = (name, text) => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type: 'text/csv'})); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
   const showMins = r => r.ended_at ? Math.max(0, Math.round((new Date(r.ended_at) - new Date(r.started_at)) / 60000)) : '';
   async function allNumbers() {
-    const [stats, shows] = await Promise.all([api.stats('all'), api.broadcasts(500)]);
-    return {stats: stats || [], shows: (shows || []).slice().reverse()};
+    const [stats, shows, cf] = await Promise.all([api.stats('all'), api.broadcasts(500), api.cloudflare('all')]);
+    return {stats: stats || [], shows: (shows || []).slice().reverse(), cf: cf || []};
   }
   async function exportNumbers() {
     toast('Preparing…');
     try {
-      const {stats, shows} = await allNumbers();
+      const {stats, shows, cf} = await allNumbers();
       const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
       saveFile(`textures-daily-numbers-${today}.csv`, csv([['day', 'what', 'detail', 'count'], ...stats.map(r => [r.day, r.kind, r.key, r.count])]));
       setTimeout(() => saveFile(`textures-shows-${today}.csv`, csv([['started (UTC)', 'ended (UTC)', 'show', 'sent with', 'minutes', 'peak listeners', 'average listeners'], ...shows.map(r => [r.started_at, r.ended_at || '', r.title || '', r.source === 'butt' ? 'BUTT' : 'Go live', showMins(r), r.peak_listeners ?? 0, r.avg_listeners ?? 0])])), 600);
-      toast('Two files downloaded: daily numbers and shows.');
+      if (cf.length) setTimeout(() => saveFile(`textures-cloudflare-${today}.csv`, csv([['day (UTC)', 'unique visitors', 'page views', 'requests', 'from cache', 'data served (MB)', 'threats blocked', 'top countries (requests)'], ...cf.map(r => [r.day, r.uniques, r.page_views, r.requests, r.cached, Math.round(r.bytes / 1e6), r.threats, Object.entries(r.countries || {}).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, v]) => `${k} ${v}`).join('; ')])])), 1200);
+      toast(cf.length ? 'Three files downloaded: daily numbers, shows and Cloudflare.' : 'Two files downloaded: daily numbers and shows.');
     } catch (e) { toast(e.message); }
   }
   async function fundingReport() {
@@ -576,7 +599,10 @@
     win.document.write('<p style="font:16px system-ui;padding:24px">Preparing the report…</p>');
     let all;
     try { all = await allNumbers(); } catch (e) { win.document.body.innerHTML = `<p style="font:16px system-ui;padding:24px">${esc(e.message)}</p>`; return; }
-    const {stats, shows} = all;
+    const {stats, shows, cf} = all;
+    const cfSum = f => cf.reduce((t, r) => t + Number(r[f] || 0), 0);
+    const cfC = (() => { const m = new Map(); cf.forEach(r => Object.entries(r.countries || {}).forEach(([k, v]) => m.set(k, (m.get(k) || 0) + v))); return [...m].sort((a, b) => b[1] - a[1]); })();
+    let regionName = k => k; try { const dn = new Intl.DisplayNames(['en'], {type: 'region'}); regionName = k => { try { return dn.of(k) || k; } catch { return k; } }; } catch {}
     const n = v => Number(v || 0).toLocaleString('en-GB');
     const tot = (kind, test = () => true) => stats.reduce((t, r) => t + (r.kind === kind && test(r) ? r.count : 0), 0);
     const first = stats.reduce((m, r) => (!m || r.day < m ? r.day : m), '') || new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
@@ -595,8 +621,9 @@
     // Month by month
     const months = new Map();
     const mo = d => d.slice(0, 7);
-    const row = k => months.get(k) || (months.set(k, {visits: 0, views: 0, plays: 0, downloads: 0, shows: 0, mins: 0, peak: 0}), months.get(k));
+    const row = k => months.get(k) || (months.set(k, {visits: 0, views: 0, plays: 0, downloads: 0, shows: 0, mins: 0, peak: 0, cf: 0}), months.get(k));
     stats.forEach(r => { const m = row(mo(r.day)); if (r.kind === 'visit') m.visits += r.count; if (r.kind === 'view') m.views += r.count; if (r.kind === 'play') m.plays += r.count; if (r.kind === 'download') m.downloads += r.count; });
+    cf.forEach(r => { row(mo(r.day)).cf += Number(r.uniques || 0); });
     shows.forEach(r => { const m = row(mo(new Date(r.started_at).toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'}))); m.shows++; m.mins += Number(showMins(r) || 0); m.peak = Math.max(m.peak, r.peak_listeners || 0); });
     const monthName = k => new Date(k + '-15T12:00:00').toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
     const c = k => (data[k] || []).filter(r => r.published !== false).length;
@@ -613,20 +640,22 @@
 <div><small>Website visitors</small><b>${n(tot('visit'))}</b></div><div><small>Pages viewed</small><b>${n(tot('view'))}</b></div><div><small>Plays</small><b>${n(tot('play'))}</b></div><div><small>Mix downloads</small><b>${n(tot('download'))}</b></div>
 <div><small>Live shows</small><b>${n(shows.length)}</b></div><div><small>Hours broadcast</small><b>${hours.toFixed(1)}</b></div><div><small>Most listeners at once</small><b>${n(peak)}</b></div><div><small>Average peak per show</small><b>${n(avgPeak)}</b></div>
 <div><small>Mixes and tracks online</small><b>${n(c('mixes'))}</b></div><div><small>Artists featured</small><b>${n(c('artists'))}</b></div><div><small>Journal pieces</small><b>${n(c('posts'))}</b></div><div><small>Visitors on phones</small><b>${phone + computer ? Math.round(phone / (phone + computer) * 100) + '%' : '–'}</b></div>
+${cf.length ? `<div><small>All traffic: unique visitors (Cloudflare)</small><b>${n(cfSum('uniques'))}</b></div><div><small>Page views (Cloudflare)</small><b>${n(cfSum('page_views'))}</b></div><div><small>Countries reached</small><b>${n(cfC.length)}</b></div><div><small>Threats blocked</small><b>${n(cfSum('threats'))}</b></div>` : ''}
 </div>
 <h2>Month by month</h2>
-${table(['Month', 'Visitors', 'Pages viewed', 'Plays', 'Downloads', 'Shows', 'Hours on air', 'Most listeners'], [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([k, m]) => [monthName(k), m.visits, m.views, m.plays, m.downloads, m.shows, (m.mins / 60).toFixed(1), m.peak]))}
+${table(['Month', 'Visitors', 'Pages viewed', 'Plays', 'Downloads', 'Shows', 'Hours on air', 'Most listeners', ...(cf.length ? ['All traffic (Cloudflare)'] : [])], [...months].sort((a, b) => a[0].localeCompare(b[0])).map(([k, m]) => [monthName(k), m.visits, m.views, m.plays, m.downloads, m.shows, (m.mins / 60).toFixed(1), m.peak, ...(cf.length ? [m.cf] : [])]))}
 <h2>Live shows</h2>
 ${table(['Date', 'Show', 'Minutes', 'Most listeners', 'Average listeners'], shows.map(r => [new Date(r.started_at).toLocaleDateString('en-GB', {timeZone: 'Africa/Nairobi', day: 'numeric', month: 'short', year: 'numeric'}), r.title || 'Untitled', Number(showMins(r) || 0), r.peak_listeners || 0, r.avg_listeners || 0]))}
 <h2>Most played mixes</h2>
 ${table(['Mix', 'Plays', 'Downloads'], mixes)}
 <p class="notes">The live stream was started ${n(tot('play', r => r.key === 'live'))} times during shows and the off-air music ${n(tot('play', r => r.key === 'offair'))} times.</p>
+${cf.length ? `<h2>Where the audience is (Cloudflare)</h2>${table(['Country', 'Requests'], cfC.slice(0, 15).map(([k, v]) => [regionName(k), v]))}` : ''}
 <h2>How people find Textures</h2>
 ${table(['Came from', 'Visitors'], refs)}
 <h2>Most visited pages</h2>
 ${table(['Page', 'Views'], pages)}
 <h2>How these numbers are counted</h2>
-<p class="notes">Website numbers are counted by the Textures site itself as daily totals only: no cookies, no IP addresses and nothing that identifies a person. A visitor is one browser's first visit on a given day (someone who comes back on three days counts three times; two people on one phone count once). Staff pages are not counted. Listener numbers come from the Textures radio server, which checks every few seconds how many people are connected to the live stream (main and data-saver streams); "most listeners" is the highest count during a show and "average" the mean over the show. People listening to the off-air music between shows are not counted. Website counting began on ${esc(longDay(first))}.</p>
+<p class="notes">Website numbers are counted by the Textures site itself as daily totals only: no cookies, no IP addresses and nothing that identifies a person. A visitor is one browser's first visit on a given day (someone who comes back on three days counts three times; two people on one phone count once). Staff pages are not counted. Listener numbers come from the Textures radio server, which checks every few seconds how many people are connected to the live stream (main and data-saver streams); "most listeners" is the highest count during a show and "average" the mean over the show. People listening to the off-air music between shows are not counted. Website counting began on ${esc(longDay(first))}.${cf.length ? ' Figures marked Cloudflare come from Cloudflare, which delivers the textures.co.ke website: they count every device that reached the site, including search engines and automated traffic, so they are higher than the site\'s own visitor count. They cover the website only, not the radio stream. Unique visitors are counted per day and added up; countries are by requests; days follow UTC.' : ''}</p>
 </body></html>`);
     win.document.close();
   }

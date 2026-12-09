@@ -147,5 +147,16 @@ await ok('site numbers: browsers add counts but can\'t read them; only staff rea
   try { await db.query(`select public.listener_peak(7)`); await db.query(`select public.listener_peak(3)`); } finally { await db.exec('reset role'); }
   assert.equal((await db.query(`select count from public.site_stats where kind = 'peak'`)).rows[0].count, 7);
 });
+const sql10 = fs.readFileSync(path.join(here, '../supabase/migrations/010_cloudflare_daily.sql'), 'utf8');
+await ok('010 (Cloudflare numbers) runs, twice', async () => { await db.exec(sql10); await db.exec(sql10); });
+await ok('Cloudflare numbers: only the server writes, only staff read', async () => {
+  await db.exec(`set role service_role`);
+  try { await db.query(`insert into public.cf_daily (day, requests, uniques, countries) values ('2026-12-08', 3018, 283, '{"KE":1812}') on conflict (day) do update set uniques = excluded.uniques`); } finally { await db.exec('reset role'); }
+  await as('anon', async () => { await assert.rejects(db.query(`select count(*) from public.cf_daily`), /permission denied/); });
+  await as('editor', async () => {
+    assert.equal((await db.query(`select uniques from public.cf_daily`)).rows[0].uniques, 283);
+    await assert.rejects(db.query(`insert into public.cf_daily (day) values ('2026-12-09')`), /permission denied|row-level security/);
+  });
+});
 console.log(`Passed ${passed} database checks.`);
 await db.close();
