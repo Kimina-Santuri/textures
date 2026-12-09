@@ -8,7 +8,8 @@
 //                                      Joins the recordings of those broadcasts (straight join, or a crossfade at each
 //                                      join), uploads one MP3 and adds it as a draft mix. Answers {job} at once.
 //   POST /mono                         JSON {url}: staff, never while on air. Makes a mono copy (left and right
-//                                      mixed evenly, 128 kbps, half the data for listeners) of audio already in
+//                                      mixed evenly, or only the side with sound when the other is silent; 128 kbps,
+//                                      less data for listeners; job.side says which) of audio already in
 //                                      Textures storage and answers {job}. The editor puts the new address in the
 //                                      form; nothing changes on the site until staff save.
 //   GET  /stitch/<job>                 {state: working|done|failed, progress 0–1, mixId, url, duration, error}
@@ -50,14 +51,15 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
   }
   const slug = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 50) || 'audio';
   const pretty = sec => { const m = Math.max(1, Math.round(sec / 60)); return m >= 60 ? `${Math.floor(m / 60)} hr ${m % 60} min` : `${m} min`; };
-  function run(cmd, args, onLine) {
+  // stderr: resolve with what ffmpeg printed there (its filter reports) instead of stdout.
+  function run(cmd, args, onLine, stderr = false) {
     return new Promise((resolve, reject) => {
       const p = spawn('nice', ['-n', '15', cmd, ...args], {stdio: ['ignore', 'pipe', 'pipe']});
-      let err = '', out = '';
+      let err = '', out = '', all = '';
       p.stdout.on('data', d => { out += d; if (onLine) for (const l of String(d).split('\n')) onLine(l); });
-      p.stderr.on('data', d => { err = (err + d).slice(-2000); });
+      p.stderr.on('data', d => { err = (err + d).slice(-2000); if (stderr) all += d; });
       p.on('error', reject);
-      p.on('close', c => (c === 0 ? resolve(out) : reject(new Error(`${cmd} failed (${c}): ${err.trim().split('\n').pop()}`))));
+      p.on('close', c => (c === 0 ? resolve(stderr ? all : out) : reject(new Error(`${cmd} failed (${c}): ${err.trim().split('\n').pop()}`))));
     });
   }
   const seconds = async file => Number((await run(ffprobe, ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file])).trim()) || 0;
@@ -226,8 +228,20 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
       if (!ch) throw new Error('That file has no audio we can read.');
       if (ch === 1) throw new Error('This audio is already mono.');
       const total = await seconds(tmp);
+      // A recording with one silent side (a mixer in one input, as on 8 Dec 2026) keeps the side with sound at full
+      // level; otherwise left and right are mixed evenly. Five short samples across the file decide.
+      const level = [0, 0];
+      for (let i = 0; i < 5; i++) {
+        const out = await run(ffmpeg, ['-hide_banner', '-nostats', '-ss', String(Math.max(0, total * (i + 0.5) / 5 - 10)), '-t', '20', '-i', tmp, '-map', '0:a:0',
+          '-af', 'astats=measure_overall=none:measure_perchannel=RMS_level', '-f', 'null', '-'], null, true).catch(() => '');
+        const rms = [...out.matchAll(/RMS level dB: (-?[\d.]+|-inf)/g)].map(m => (m[1] === '-inf' ? -200 : Number(m[1])));
+        if (rms.length >= 2) for (const c of [0, 1]) level[c] = Math.max(level[c] || -200, rms[c]);
+      }
+      const silent = c => level[c] < -70, loud = c => level[c] > -60;
+      const side = silent(1) && loud(0) ? 0 : silent(0) && loud(1) ? 1 : -1;
+      job.side = side < 0 ? 'both' : side ? 'right' : 'left';
       const progress = l => { const m = /^out_time_us=(\d+)/.exec(l); if (m && total) job.progress = Math.min(0.97, Number(m[1]) / 1e6 / total); };
-      await run(ffmpeg, ['-v', 'error', '-y', '-progress', 'pipe:1', '-i', tmp, '-map', '0:a:0', '-af', 'pan=mono|c0=0.5*c0+0.5*c1',
+      await run(ffmpeg, ['-v', 'error', '-y', '-progress', 'pipe:1', '-i', tmp, '-map', '0:a:0', '-af', side < 0 ? 'pan=mono|c0=0.5*c0+0.5*c1' : `pan=mono|c0=c${side}`,
         '-c:a', 'libmp3lame', '-b:a', '128k', '-ar', '44100', out], progress);
       const sec = await seconds(out);
       const base = path.basename(src.startsWith('local:') ? src.slice(6) : new URL(src).pathname).replace(/\.[^.]+$/, '').replace(/-mono(-\w+)?$/, '');
@@ -236,7 +250,7 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
       job.duration = pretty(sec);
       job.progress = 1;
       job.state = 'done';
-      log(`mono copy for ${who.email}: ${job.url}`);
+      log(`mono copy for ${who.email} (${job.side === 'both' ? 'left and right mixed' : `${job.side} side only; the other was silent`}): ${job.url}`);
     } catch (e) {
       job.state = 'failed';
       job.error = e.message;
@@ -330,8 +344,8 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
     if (req.method === 'GET' && m) {
       const job = jobs.get(m[1]);
       if (!job) { json(res, 404, {error: 'That join has finished or expired.'}); return true; }
-      const {state, progress, mixId, url: u, duration, error} = job;
-      json(res, 200, {state, progress: Math.round(progress * 100) / 100, mixId, url: u, duration, error});
+      const {state, progress, mixId, url: u, duration, error, side} = job;
+      json(res, 200, {state, progress: Math.round(progress * 100) / 100, mixId, url: u, duration, error, side});
       return true;
     }
     return false;

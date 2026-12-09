@@ -1,7 +1,7 @@
 // End-to-end relay test: a synthetic tone goes in like a browser would send it; MP3 stream + recording come out.
 // Runs the relay in local mode writing to a file (no Icecast, no network accounts, no audio played).
 //   node platform/tests/relay.test.mjs
-import {spawn, execFileSync} from 'node:child_process';
+import {spawn, spawnSync, execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -204,7 +204,15 @@ try {
   };
   const mono = await monoJob(faded.url);
   const mFile = path.join(tmp, 'rec', 'media', String(mono.url).replace(/^local:/, ''));
-  ok('a stereo mix gets a mono copy of the same length', mono.state === 'done' && channels(mFile) === 1 && Math.abs(probe(mFile) - 8) < 0.3 && /-mono-\w+\.mp3$/.test(mono.url) && fs.existsSync(fFile), JSON.stringify(mono));
+  ok('a stereo mix gets a mono copy of the same length', mono.state === 'done' && mono.side === 'both' && channels(mFile) === 1 && Math.abs(probe(mFile) - 8) < 0.3 && /-mono-\w+\.mp3$/.test(mono.url) && fs.existsSync(fFile), JSON.stringify(mono));
+  // A recording with sound only on the left (a mixer in one input): the mono copy keeps the left at full level.
+  const lone = path.join(tmp, 'rec', 'media', 'recordings', 'left-only.mp3');
+  fs.mkdirSync(path.dirname(lone), {recursive: true});
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=6', '-af', 'pan=stereo|c0=c0|c1=0*c0', '-c:a', 'libmp3lame', '-b:a', '192k', lone]);
+  const lm = await monoJob('local:recordings/left-only.mp3');
+  const lmFile = path.join(tmp, 'rec', 'media', String(lm.url).replace(/^local:/, ''));
+  const vd = f => Number(/max_volume: (-?[\d.]+)/.exec(spawnSync('ffmpeg', ['-hide_banner', '-i', f, '-af', 'volumedetect', '-f', 'null', '-']).stderr.toString())?.[1]);
+  ok('…a one-sided recording keeps the side with sound at full level', lm.state === 'done' && lm.side === 'left' && channels(lmFile) === 1 && Math.abs(vd(lmFile) - vd(lone)) < 1.5, JSON.stringify(lm) + ` ${vd(lmFile)} vs ${vd(lone)}`);
   const again = await monoJob(mono.url);
   ok('…a mono file isn’t done twice', again.state === 'failed' && /already mono/.test(again.error), JSON.stringify(again));
   ok('…only Textures storage and staff', (await monoJob('https://example.com/x.mp3')).status === 400 && (await fetch(`${base}/mono`, {method: 'POST', body: '{}'})).status === 403);

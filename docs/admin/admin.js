@@ -232,7 +232,7 @@
         field.value = st.url;
         wrap.querySelector('.aprev').innerHTML = player(st.url);
         const len = box.querySelector('input[name="duration"]'); if (len && st.duration) len.value = st.duration;
-        toast('Mono copy ready. Listen to check it, then Save.');
+        toast(st.side === 'left' || st.side === 'right' ? `Only the ${st.side} side had sound, so the mono copy uses it at full level. Listen, then Save.` : 'Mono copy ready. Listen to check it, then Save.');
       } catch (err) { toast(err.message); }
       b.disabled = false; save.disabled = false; bar.hidden = true;
     });

@@ -27,6 +27,11 @@
         <header><h2 id="golive-title">Go live</h2><p class="golive-mode">${local ? 'Sound check mode: nothing is broadcast. Record a test clip to hear how you’ll sound.' : 'Broadcasting through the Textures radio server.'}</p></header>
         <div class="golive-row"><label>Sound input<select id="gl-device" disabled><option>Allow access to list your inputs</option></select></label><button type="button" id="gl-allow">Allow microphone / sound card</button></div>
         <div class="golive-meters" aria-label="Input levels"><div><span>L</span><i id="gl-l"></i></div><div><span>R</span><i id="gl-r"></i></div></div>
+        <label class="golive-chan">Channels<select id="gl-chan">
+          <option value="stereo">Stereo (left and right as they come in)</option>
+          <option value="left">Left input on both sides (mono)</option>
+          <option value="right">Right input on both sides (mono)</option></select></label>
+        <p class="golive-chanwarn" id="gl-chanwarn" role="alert" hidden></p>
         <ul class="golive-checks" id="gl-checks" aria-live="polite"></ul>
         <label class="golive-title">Show title<input id="gl-title" maxlength="120" placeholder="e.g. Between the grooves"></label>
         <div class="golive-actions"><button type="button" id="gl-start" class="primary" disabled>${local ? 'Record a test' : 'Go live'}</button><button type="button" id="gl-stop" disabled>Stop</button></div>
@@ -36,6 +41,25 @@
       </section>`;
     const $ = id => root.querySelector(`#${id}`);
     let stream, ctx, raf, recorder, socket, chunks = [], startedAt = 0, sent = 0, tick, ending = false;
+    // Channels: a mixer plugged into one input (or a mono cable) only fills one side, and listeners hear the show in
+    // one ear (8 Dec 2026). "Left/right on both sides" sends that one input to both. Stereo uses the input as it is.
+    const CHAN_KEY = 'textures.golive.channels';
+    let chan = 'stereo';
+    try { chan = ['left', 'right'].includes(localStorage.getItem(CHAN_KEY)) ? localStorage.getItem(CHAN_KEY) : 'stereo'; } catch { /* private window */ }
+    $('gl-chan').value = chan;
+    $('gl-chan').onchange = () => { chan = $('gl-chan').value; try { localStorage.setItem(CHAN_KEY, chan); } catch { /* ignore */ } $('gl-chanwarn').hidden = true; heard = [0, 0]; };
+    let heard = [0, 0], since = 0;   // when each side last had sound; when the meters started
+    // What gets sent: the input as it is, or one side copied to both (through the Web Audio graph).
+    function sendStream() {
+      if (chan === 'stereo' || !ctx) return stream;
+      const src = ctx.createMediaStreamSource(stream);
+      const split = ctx.createChannelSplitter(2), merge = ctx.createChannelMerger(2), dest = ctx.createMediaStreamDestination();
+      const side = chan === 'left' ? 0 : 1;
+      src.connect(split);
+      split.connect(merge, side, 0); split.connect(merge, side, 1);
+      merge.connect(dest);
+      return dest.stream;
+    }
 
     const setStatus = (text, warn = false) => { $('gl-status').textContent = text; $('gl-status').classList.toggle('warn', warn); };
 
@@ -79,14 +103,25 @@
       const an = [0, 1].map(i => { const a = ctx.createAnalyser(); a.fftSize = 1024; split.connect(a, i); return a; });
       const buf = new Float32Array(1024);
       const bars = [$('gl-l'), $('gl-r')];
+      since = Date.now(); heard = [0, 0];
       const draw = () => {
         an.forEach((a, i) => {
           a.getFloatTimeDomainData(buf);
           let peak = 0; for (const v of buf) peak = Math.max(peak, Math.abs(v));
           const db = 20 * Math.log10(peak || 1e-6);
+          if (db > -50) heard[i] = Date.now();
           bars[i].style.width = `${Math.max(0, Math.min(100, (db + 60) / 60 * 100))}%`;
           bars[i].classList.toggle('hot', db > -1);
         });
+        // One side has had sound for a while and the other none: warn (only in Stereo; the mono options fix it).
+        const now = Date.now(), quiet = i => now - heard[i] > 4000 && now - since > 4000, loud = i => now - heard[i] < 1000;
+        const lone = chan === 'stereo' ? (loud(0) && quiet(1) ? 'left' : loud(1) && quiet(0) ? 'right' : '') : '';
+        const w = $('gl-chanwarn');
+        if (lone && w.hidden) {
+          w.innerHTML = `Only the <b>${lone}</b> side has sound: listeners would hear the show in one ear. Check the cables and the sound card's inputs, or <button type="button" id="gl-fix">Use the ${lone} input on both sides</button>`;
+          w.hidden = false;
+          w.querySelector('#gl-fix').onclick = () => { $('gl-chan').value = lone; $('gl-chan').onchange(); setStatus(recorder?.state === 'recording' && !local ? `Changed to ${lone} on both sides: it takes effect if you stop and go live again.` : `Sending the ${lone} input on both sides.`); };
+        } else if (!lone && !w.hidden && chan === 'stereo' && loud(0) && loud(1)) w.hidden = true;
         raf = requestAnimationFrame(draw);
       };
       draw();
@@ -96,7 +131,7 @@
       const type = pickType();
       if (!type) { setStatus('This browser can’t record audio. Try Chrome or Safari.', true); return; }
       chunks = []; sent = 0; ending = false; startedAt = Date.now();
-      if (local) recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
+      if (local) recorder = new MediaRecorder(sendStream(), {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
       $('gl-result').innerHTML = '';
       if (local) {
         recorder.ondataavailable = e => { if (e.data.size) { chunks.push(e.data); sent += e.data.size; } };
@@ -127,7 +162,7 @@
       const token = api().accessToken() || (api().mode === 'local' ? 'local-dev' : '');
       const title = $('gl-title').value.trim();
       const type = pickType();
-      recorder = new MediaRecorder(stream, {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
+      recorder = new MediaRecorder(sendStream(), {mimeType: type, audioBitsPerSecond: SEND_KBPS * 1000});
       const ws = new WebSocket(`${relay.replace(/^http/, 'ws')}/live${title ? `?title=${encodeURIComponent(title)}` : ''}${resuming ? `${title ? '&' : '?'}resume=1` : ''}`, ['textures', token]);
       socket = ws;
       ws.binaryType = 'arraybuffer';
@@ -188,7 +223,7 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden && $('gl-stop') && !$('gl-stop').disabled) keepAwake(true); });
 
     function live(on, text, warn = false) {
-      $('gl-start').disabled = on; $('gl-stop').disabled = !on; $('gl-device').disabled = on;
+      $('gl-start').disabled = on; $('gl-stop').disabled = !on; $('gl-device').disabled = on; $('gl-chan').disabled = on;
       setStatus(text, warn);
       clearInterval(tick);
       if (on) tick = setInterval(() => {

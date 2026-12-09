@@ -112,3 +112,8 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .butt th, .butt td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid var(--line, #ddd); vertical-align: top; }
 .butt th { width: 40%; font-weight: 600; }
 .butt code { font-size: 14px; background: var(--soft, #eee); padding: 1px 5px; }
+/* Go live: channels choice and the one-sided warning */
+.golive-chan { margin: 0 0 12px; }
+.golive-chanwarn { border: 2px solid #000; padding: 10px 12px; margin: 0 0 14px; font-size: 15px; line-height: 1.5; background: #fff; }
+.golive-chanwarn[hidden] { display: none; }
+.golive-chanwarn button { margin-top: 6px; display: inline-block; background: #000; color: #fff; border: 1px solid #000; padding: 6px 10px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .06em; cursor: pointer; }
