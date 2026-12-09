@@ -139,4 +139,20 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .block > h2 a { color: var(--ink); text-decoration: none; letter-spacing: .08em; }
 .block > h2 a:hover, .block > h2 a:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
 #latest .mfeat { border-bottom: 0; }
-#latest .flabel { display: none; }   /* the section heading already says "Latest mix" */
+#latest .flabel { display: none; }
+/* Home latest mix: smaller than the Mixes page lead, cover in black and white. */
+#latest .mfeat { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+#latest .mfeat .finfo { padding: clamp(16px, 2.6vw, 32px); }
+#latest .mfeat h2 { font-size: clamp(32px, 4.4vw, 64px); margin-bottom: 8px; }
+#latest .fmeta { margin-bottom: 14px; }
+#latest .fplay { width: 60px; height: 60px; }
+#latest .fplay svg { width: 24px; height: 24px; }
+#latest .fcover img { filter: grayscale(1) contrast(1.05); transition: filter .6s ease; }
+@media (max-width: 720px) { #latest .mfeat { grid-template-columns: 1fr; } #latest .fcover { aspect-ratio: 2 / 1; } #latest .fcover img { object-position: 50% 40%; } }
+.hprog { display: flex; align-items: center; gap: 12px; margin-top: 18px; max-width: 560px; font: 700 12px var(--head); letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.hprog[hidden] { display: none; }
+.hbar { flex: 1; height: 28px; position: relative; cursor: pointer; touch-action: none; }
+.hbar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 4px; margin-top: -2px; background: #ddd; }
+.hbar i { position: absolute; left: 0; top: 50%; height: 4px; margin-top: -2px; background: var(--ink); width: 0; }
+.hbar i::after { content: ""; position: absolute; right: -7px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
+.hbar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }   /* the section heading already says "Latest mix" */

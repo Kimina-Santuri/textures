@@ -61,7 +61,12 @@
     const lead = d.mixes.find(m => m.artwork && m.audioUrl) || d.mixes.find(m => m.audioUrl);
     if ($('latest') && lead && window.TexturesPlayer) {
       $('latest-mix').innerHTML = TexturesPlayer.feature(lead, new Map(d.artists.map(a => [a.id, a])));
+      // A progress bar under the buttons while this mix is loaded (tap or drag to jump, arrow keys too).
+      $('latest-mix').querySelector('.facts')?.insertAdjacentHTML('afterend', `<div class="hprog" data-for="${esc(lead.id)}" hidden>
+        <span class="ht0">0:00</span><div class="hbar" role="slider" tabindex="0" aria-label="Position in ${esc(lead.title)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div><span class="ht1"></span></div>`);
+      latestId = lead.id;
       $('latest').hidden = false;
+      paintProgress();
       icon(!audio.paused);
     }
 
@@ -99,6 +104,7 @@
   const audio = new Audio();
   audio.preload = 'none';
   let mode = 'live';            // 'live' or a mix id
+  let latestId = null;          // the home page's latest mix (has a progress bar)
   let status = {live: false};
   const saver = $('saver');
   saver.checked = localStorage.getItem('textures-saver') === '1';
@@ -123,18 +129,50 @@
   }
   function playMix(m) {
     if (!m?.audioUrl) return;
-    if (mode === m.id && !audio.paused) return stop();
-    mode = m.id; audio.src = m.audioUrl;
+    // A mix pauses and resumes where it was (the live stream always restarts at "now").
+    if (mode === m.id && !audio.paused) { audio.pause(); icon(false); return; }
+    if (mode !== m.id || audio.getAttribute('src') !== m.audioUrl) { mode = m.id; audio.src = m.audioUrl; }
     audio.play().then(() => icon(true)).catch(() => {});
     paintBar();
   }
-  $('play').addEventListener('click', () => { if (!audio.paused) stop(); else if (mode !== 'live' && mixes.get(mode)) playMix(mixes.get(mode)); else playLive(); });
+  $('play').addEventListener('click', () => { if (!audio.paused) { if (mode === 'live') stop(); else { audio.pause(); icon(false); } } else if (mode !== 'live' && mixes.get(mode)) playMix(mixes.get(mode)); else playLive(); });
   if ($('heroplay')) $('heroplay').addEventListener('click', () => $('play').click());
   saver.addEventListener('change', () => {
     localStorage.setItem('textures-saver', saver.checked ? '1' : '0');
     if (!audio.paused && mode === 'live') playLive();
   });
   audio.addEventListener('ended', () => { icon(false); paintBar(); });
+
+  // Home page latest-mix progress bar.
+  const clock = t => { t = Math.max(0, Math.floor(t || 0)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s2 = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s2}` : `${m}:${s2}`; };
+  function paintProgress() {
+    const box = document.querySelector('.hprog');
+    if (!box) return;
+    const on = mode === latestId && !!audio.getAttribute('src');
+    box.hidden = !on;
+    if (!on) return;
+    const d = audio.duration, t = audio.currentTime, pc = isFinite(d) && d > 0 ? t / d * 100 : 0;
+    box.querySelector('i').style.width = pc + '%';
+    box.querySelector('.ht0').textContent = clock(t);
+    box.querySelector('.ht1').textContent = isFinite(d) && d > 0 ? clock(d) : '';
+    box.querySelector('.hbar').setAttribute('aria-valuenow', Math.round(pc));
+    box.querySelector('.hbar').setAttribute('aria-valuetext', `${clock(t)} of ${clock(d)}`);
+  }
+  ['timeupdate', 'loadedmetadata', 'durationchange', 'seeked', 'play', 'pause', 'emptied'].forEach(ev => audio.addEventListener(ev, paintProgress));
+  const seekTo = pc => { if (mode === latestId && isFinite(audio.duration)) { audio.currentTime = Math.min(Math.max(pc, 0), 1) * audio.duration; paintProgress(); } };
+  document.addEventListener('pointerdown', e => {
+    const bar = e.target.closest?.('.hbar');
+    if (!bar) return;
+    const at = ev => { const r = bar.getBoundingClientRect(); seekTo((ev.clientX - r.left) / r.width); };
+    at(e); bar.setPointerCapture?.(e.pointerId);
+    const move = ev => at(ev), up = () => { bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up);
+  });
+  document.addEventListener('keydown', e => {
+    if (!e.target.closest?.('.hbar') || !isFinite(audio.duration)) return;
+    const step = {ArrowRight: 30, ArrowLeft: -30, ArrowUp: 300, ArrowDown: -300}[e.key];
+    if (step) { e.preventDefault(); seekTo((audio.currentTime + step) / audio.duration); }
+  });
 
   // "TEXTURES · 8 DEC · Show title" (same as the radio server); never shows a sign-in email.
   const showDate = when => new Date(when || Date.now()).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', timeZone: 'Africa/Nairobi'}).toUpperCase();
