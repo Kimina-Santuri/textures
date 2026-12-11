@@ -158,5 +158,28 @@ await ok('Cloudflare numbers: only the server writes, only staff read', async ()
     await assert.rejects(db.query(`insert into public.cf_daily (day) values ('2026-12-09')`), /permission denied|row-level security/);
   });
 });
+const sql11 = fs.readFileSync(path.join(here, '../supabase/migrations/011_count_limits.sql'), 'utf8');
+await ok('011 (count limits) runs, twice', async () => { await db.exec(sql11); await db.exec(sql11); });
+await ok('count limits: 500 counts and 50 visits per connection a day; others unaffected; nothing readable', async () => {
+  const from = ip => db.exec(`select set_config('request.headers', '${JSON.stringify(ip ? {'cf-connecting-ip': ip, 'x-forwarded-for': '9.9.9.9'} : {})}', false)`);
+  const count = async (kind, key) => (await db.query(`select coalesce(sum(count), 0)::int n from public.site_stats where kind = $1 and key = $2`, [kind, key])).rows[0].n;
+  await as('anon', async () => {
+    await from('203.0.113.7');
+    for (let i = 0; i < 60; i++) await db.query(`select public.count_hit('visit', 'limit-test')`);
+    for (let i = 0; i < 460; i++) await db.query(`select public.count_hit('play', 'limit-test')`);
+    await from('198.51.100.2');  // someone else on another connection still counts
+    await db.query(`select public.count_hit('visit', 'limit-test')`); await db.query(`select public.count_hit('play', 'limit-test')`);
+    await from(null);            // no address: counted as before
+    await db.query(`select public.count_hit('play', 'limit-test')`);
+    await assert.rejects(db.query(`select count(*) from public.hit_allowance`), /permission denied/);
+    await assert.rejects(db.query(`select salt from public.hit_salt`), /permission denied/);
+  });
+  await from(null);
+  assert.equal(await count('visit', 'limit-test'), 51);   // 50 from the first connection + 1 from the second
+  assert.equal(await count('play', 'limit-test'), 442);   // the 60 visit attempts used 60 of the 500, so 440 plays; + 1 + 1
+  const kept = (await db.query(`select who from public.hit_allowance`)).rows.map(r => r.who);
+  assert.ok(kept.length === 2 && kept.every(w => /^[0-9a-f]{32}$/.test(w) && !w.includes('203')), 'only scrambled codes are kept');
+  await as('editor', async () => { await assert.rejects(db.query(`select count(*) from public.hit_allowance`), /permission denied/); });
+});
 console.log(`Passed ${passed} database checks.`);
 await db.close();
