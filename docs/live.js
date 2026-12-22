@@ -57,6 +57,7 @@
     if (audio.paused) icon(false);
     $('statetext').textContent = s.live ? 'Live now' : 'Off air';
     $('title').textContent = s.live ? stationTitle(s.title, s.since) : 'Textures';
+    $('title').classList.toggle('showname', !!s.live);   // the long show name in a smaller size
     $('sub').textContent = s.live ? (s.reconnecting ? 'Back in a moment: the host is reconnecting. Keep listening.' : djName(s.dj) ? `with ${djName(s.dj)}` : 'Live from Nairobi') : s.offair ? `Off air: playing ${[s.offair.title && `“${s.offair.title}”`, s.offair.artist && `by ${s.offair.artist}`].filter(Boolean).join(' ')}. Back on Tuesday at 19:00 EAT.` : 'Back on Tuesday at 19:00 EAT.';
     const n = Number(s.listeners) || 0;
     $('count').textContent = s.live ? String(n) : '–';

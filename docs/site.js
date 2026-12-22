@@ -39,8 +39,9 @@
       document.body.classList.toggle('has-hposter', !!lp);
       if (lp) {
         if ($('hposterimg').getAttribute('src') !== lp.poster) $('hposterimg').src = lp.poster;
-        $('hpostercap').textContent = lp.date === today ? 'Tonight on Textures' : `Next on Textures · ${day(lp.date, {weekday: 'long', day: 'numeric', month: 'long'})}`;
       }
+      posterInfo = lp;
+      paintPosterCap();
     }
 
     const upcoming = d.shows.filter(s => !s.date || s.date >= today);
@@ -117,6 +118,12 @@
   let mode = 'live';            // 'live' or a mix id
   let latestId = null;          // the home page's latest mix (has a progress bar)
   let status = {live: false};
+  let posterInfo = null;        // the next livestream's poster (render sets it; the caption follows the live status)
+  function paintPosterCap() {
+    const lp = posterInfo;
+    if (!lp || !$('hpostercap')) return;
+    $('hpostercap').textContent = lp.date === today ? (status.live ? '● On air now' : 'Tonight on Textures') : `Next on Textures · ${day(lp.date, {weekday: 'long', day: 'numeric', month: 'long'})}`;
+  }
   const saver = $('saver');
   saver.checked = localStorage.getItem('textures-saver') === '1';
   const streamSrc = () => {
@@ -212,6 +219,7 @@
   async function poll() {
     try { status = await api.live(); } catch { status = {live: false}; }
     paintBar();
+    paintPosterCap();
     if (audio.paused) icon(false);
   }
 
