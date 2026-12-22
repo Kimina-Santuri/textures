@@ -208,7 +208,7 @@
           <small class="whelp">A blank line starts a new paragraph. <code>## Heading</code> · <code>&gt; quote</code> · <code>- list</code> · <code>**bold**</code> · <code>*italic*</code> · <code>[text](https://…)</code> · <code>Q: question</code> · images go on their own line.</small></div>`;
       if (f.type === 'textarea') return `<label class="field wide">${esc(f.label)}<textarea name="${f.key}" maxlength="4000">${esc(v)}</textarea></label>`;
       if (f.type === 'image') return `<div class="field wide">${esc(f.label)}<div class="imgfield">${thumb(v)}<div><input name="${f.key}" value="${esc(v)}" placeholder="Upload, or paste an https:// image address" ${f.required ? 'required' : ''}>
-          <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>`;
+          <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload image<input type="file" accept="image/jpeg,image/png,image/webp" data-upload="${f.key}" hidden></label><small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP. Big photos are made smaller automatically.</small></div></div></div></div>`;
       return `<label class="field ${f.wide ? 'wide' : ''}">${esc(f.label)}<input name="${f.key}" type="${f.type}" value="${esc(v)}" ${f.required ? 'required' : ''} maxlength="${f.type === 'url' ? 600 : 200}"></label>`;
     };
     box.innerHTML = `<form class="edit" id="editform"><h3 class="wide" style="margin:0 0 12px;font:700 16px var(--head);text-transform:uppercase">${r.id ? 'Edit' : 'New'} ${K.one}</h3>
@@ -347,20 +347,6 @@
   // show the next one (today's, or the soonest coming up) beside the Listen live button, so it can go up days early.
   // One per date; replace or remove it any time, even mid-show.
   let posterDate = '';
-  // Posters are shown on the home page, so shrink them before upload (long side 1600 px, JPEG): a phone photo of
-  // 4 MB becomes a few hundred KB for listeners on mobile data. Falls back to the original file if anything fails.
-  async function shrinkPoster(file, max = 1600) {
-    try {
-      const bmp = await createImageBitmap(file);
-      const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-      if (k === 1 && file.size < 700 * 1024) return file;
-      const c = document.createElement('canvas');
-      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
-      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
-      return blob && blob.size < file.size ? new File([blob], 'poster.jpg', {type: 'image/jpeg'}) : file;
-    } catch { return file; }
-  }
   function posterBox(box) {
     const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
     const nextTuesday = () => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + ((9 - d.getUTCDay()) % 7)); return d.toISOString().slice(0, 10); };
@@ -386,7 +372,7 @@
     $('posterfile').onchange = async () => {
       const file = $('posterfile').files[0]; if (!file) return;
       toast('Uploading…');
-      try { field.value = await api.uploadImage(await shrinkPoster(file)); box.querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Press Save poster.'); } catch (e) { toast(e.message); }
+      try { field.value = await api.uploadImage(file); box.querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Press Save poster.'); } catch (e) { toast(e.message); }
     };
     const save = async url => {
       const rec = {...(current || {}), id, title: current?.title || 'Livestream', artist: current?.artist || '', date, start: '00:00', end: '23:59', poster: url, published: true, featured: false};

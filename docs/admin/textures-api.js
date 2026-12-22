@@ -264,8 +264,24 @@
       await call(`/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, {method: 'PATCH', body: {role: role || null}, headers: {Prefer: 'return=minimal'}});
     },
     // Staff: upload a poster or photo to the public images bucket; returns its public address.
+    // Every image is made smaller first (long side 1600 px, JPEG 0.85), so a 4 MB phone photo becomes a few hundred
+    // KB for listeners on mobile data. Small images are kept as they are; if shrinking fails the original is used.
+    async shrinkImage(file, max = 1600) {
+      try {
+        if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        if (k === 1 && file.size < 700 * 1024) return file;
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+        return blob && blob.size < file.size ? new File([blob], 'image.jpg', {type: 'image/jpeg'}) : file;
+      } catch { return file; }
+    },
     async uploadImage(file) {
       if (!/^image\/(jpeg|png|webp)$/.test(file?.type || '')) throw new Error('Use a JPEG, PNG or WebP image.');
+      file = await window.TexturesAPI.shrinkImage(file);
       if (file.size > 4 * 1024 * 1024) throw new Error('Images must be under 4 MB.');
       if (mode === 'local') return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
       if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();

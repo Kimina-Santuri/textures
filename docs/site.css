@@ -157,12 +157,13 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .hbar i::after { content: ""; position: absolute; right: -7px; top: -5px; width: 14px; height: 14px; border-radius: 50%; background: var(--ink); }
 .hbar:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }   /* the section heading already says "Latest mix" */
 
-/* The next livestream's poster (editor → Go live): above the Listen live button on phones, beside it on computers.
-   Black and white like the live page; never cropped. */
-.hposter { margin: 18px 16px 18px; width: min(70vw, 320px); border: 1px solid rgba(255,255,255,.55); background: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
-.hposter img { display: block; width: 100%; height: auto; max-height: 56vh; object-fit: contain; filter: grayscale(1) contrast(1.05); }
-.hposter figcaption { padding: 7px 10px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .12em; color: var(--paper); border-top: 1px solid rgba(255,255,255,.35); }
+/* The next livestream's poster (editor → Go live): at the top of the hero, above the name, menu and Listen live
+   button so it never covers them (user, 2026-12-22); right-aligned on computers. In its own colours; never cropped.
+   The hero is a bottom-aligned column, so the poster's bottom margin (auto) takes the free space. */
+.hposter { align-self: flex-start; margin: 16px 16px auto; width: fit-content; max-width: min(70vw, 320px); border: 1px solid rgba(255,255,255,.55); background: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
+.hposter img { display: block; width: auto; max-width: 100%; height: auto; max-height: 46svh; }
+.hposter figcaption { width: 0; min-width: 100%; box-sizing: border-box; padding: 7px 10px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .12em; color: var(--paper); border-top: 1px solid rgba(255,255,255,.35); }
 @media (min-width: 900px) {
-  .hposter { position: absolute; right: 16px; top: calc(50% + 10px); transform: translateY(-50%); width: min(30vw, 400px); margin: 0; }
-  .hposter img { max-height: calc(100svh - var(--bar) - 300px); }
+  .hposter { align-self: flex-end; margin: 20px 16px auto; max-width: min(34vw, 460px); }
+  .hposter img { max-height: max(220px, calc(100svh - var(--bar) - 420px)); }
 }
