@@ -163,7 +163,10 @@ a.nowplaying:hover b, a.nowplaying:focus-visible b { text-decoration: underline;
 .hposter { align-self: flex-start; margin: 16px 16px auto; width: fit-content; max-width: min(70vw, 320px); border: 1px solid rgba(255,255,255,.55); background: var(--ink); box-shadow: 0 10px 40px rgba(0,0,0,.6); }
 .hposter img { display: block; width: auto; max-width: 100%; height: auto; max-height: 46svh; }
 .hposter figcaption { width: 0; min-width: 100%; box-sizing: border-box; padding: 7px 10px; font: 700 12px var(--head); text-transform: uppercase; letter-spacing: .12em; color: var(--paper); border-top: 1px solid rgba(255,255,255,.35); }
+.hposter a { display: block; color: inherit; text-decoration: none; }   /* the whole poster opens the live page */
+.hposter a:hover img, .hposter a:focus-visible img { opacity: .9; }
+.hposter a:focus-visible { outline: 3px solid var(--paper); outline-offset: 3px; }
 @media (min-width: 900px) {
-  .hposter { align-self: flex-end; margin: 20px 16px auto; max-width: min(34vw, 460px); }
-  .hposter img { max-height: max(220px, calc(100svh - var(--bar) - 420px)); }
+  .hposter { align-self: flex-end; margin: 20px clamp(16px, 9vw, 160px) auto 16px; max-width: min(42vw, 600px); }
+  .hposter img { max-height: max(280px, calc(100svh - var(--bar) - 330px)); }
 }

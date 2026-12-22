@@ -189,6 +189,13 @@
     config: cfg,
     // Also: the Journal link in the site menus (class nav-journal) shows only once a piece is published.
     load: opts => impl.load(opts).then(d => {
+      // A mix or track without its own cover uses that day's Go live poster (show id live-YYYY-MM-DD), so the night's
+      // recording carries the night's poster and follows it if the poster is replaced (user, 2026-12-22). Public
+      // pages only: the editor keeps the cover field empty, so a cover set there always wins.
+      if (!opts?.drafts) {
+        const posters = new Map((d.shows || []).filter(s => /^live-/.test(s.id || '') && s.poster).map(s => [s.date, s.poster]));
+        (d.mixes || []).forEach(m => { if (!m.artwork && posters.has(m.date)) m.artwork = posters.get(m.date); });
+      }
       if (!opts?.drafts && typeof document !== 'undefined') {
         const on = (d.posts || []).some(p => p.published !== false);
         document.querySelectorAll('.nav-journal').forEach(a => a.classList.toggle('on', on));
