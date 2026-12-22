@@ -27,10 +27,11 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {loadPlaylist, savePlaylist, nowPlaying} from './standby-store.mjs';
+import {bucketUsage} from './r2.mjs';
 
 const AUDIO_EXT = /\.(mp3|wav|aiff?|flac|m4a|mp4|aac|ogg|oga|opus)$/i;
 
-export function mediaTools({env, identify, db, putObject, isOnAir, log, json, recordDir, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', onStandby = () => {}}) {
+export function mediaTools({env, identify, db, putObject, isOnAir, log, json, recordDir, ffmpeg = 'ffmpeg', ffprobe = 'ffprobe', onStandby = () => {}, r2Usage = bucketUsage, fetchFn = fetch}) {
   const dev = !env.SUPABASE_URL;
   const maxUpload = Number(env.MAX_UPLOAD_MB || 800) * 1024 * 1024;
   const work = path.join(recordDir, 'work');
@@ -333,7 +334,44 @@ export function mediaTools({env, identify, db, putObject, isOnAir, log, json, re
     json(res, 200, publicStandby());
   }
 
+  // ---------------------------------------------------------------- space for uploads (editor Overview)
+  // Staff only. Mixes and recordings in R2 (free up to 10 GB, then pay per GB), images in Supabase storage (1 GB on
+  // the free plan) and the server's own disk (recordings wait there until they're uploaded). Kept 10 minutes.
+  let usageCache = null;
+  const supaHeaders = () => { const k = env.SUPABASE_SERVICE_KEY || ''; return k.startsWith('sb_secret_') ? {apikey: k} : {apikey: k, Authorization: `Bearer ${k}`}; };
+  async function imagesUsage(prefix = '', depth = 0) {
+    let bytes = 0, files = 0;
+    for (let offset = 0; offset < 200000; offset += 1000) {
+      const r = await fetchFn(`${env.SUPABASE_URL.replace(/\/$/, '')}/storage/v1/object/list/images`, {method: 'POST', headers: {...supaHeaders(), 'Content-Type': 'application/json'}, body: JSON.stringify({prefix, limit: 1000, offset})});
+      if (!r.ok) throw new Error(`images list failed: ${r.status}`);
+      const items = await r.json();
+      for (const it of items) {
+        if (it.id === null && depth < 3) { const sub = await imagesUsage(`${prefix}${it.name}/`, depth + 1); bytes += sub.bytes; files += sub.files; }
+        else if (it.metadata && Number(it.metadata.size) >= 0) { bytes += Number(it.metadata.size) || 0; files += 1; }
+      }
+      if (items.length < 1000) break;
+    }
+    return {bytes, files};
+  }
+  async function storageUsage(req, res, url) {
+    if (!(await staff(req))) return json(res, 403, {error: 'Sign in with a staff account.'});
+    if (usageCache && Date.now() - usageCache.at < 10 * 60e3 && !url.searchParams.has('fresh')) return json(res, 200, usageCache.data);
+    const out = {checked: new Date().toISOString()};
+    if (env.R2_BUCKET) {
+      try { out.r2 = {...(await r2Usage({env})), freeBytes: Number(env.R2_FREE_GB || 10) * 1e9}; }
+      catch (e) { log('storage: R2', e.message); out.r2 = {error: 'Couldn’t read the mixes storage right now.'}; }
+    }
+    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY) {
+      try { out.images = {...(await imagesUsage()), limitBytes: Number(env.IMAGES_LIMIT_GB || 1) * 1e9}; }
+      catch (e) { log('storage: images', e.message); out.images = {error: 'Couldn’t read the images storage right now.'}; }
+    }
+    try { const st = fs.statfsSync(recordDir); out.disk = {free: st.bavail * st.bsize, total: st.blocks * st.bsize}; } catch { /* old Node */ }
+    usageCache = {at: Date.now(), data: out};
+    json(res, 200, out);
+  }
+
   const handle = async function handle(req, res, url) {
+    if (url.pathname === '/storage' && req.method === 'GET') { await storageUsage(req, res, url); return true; }
     if (url.pathname === '/standby' && req.method === 'GET') { json(res, 200, publicStandby()); return true; }
     if (url.pathname === '/standby' && req.method === 'POST') { await setStandby(req, res); return true; }
     if (url.pathname === '/standby/tracks' && req.method === 'POST') { await addTrack(req, res); return true; }

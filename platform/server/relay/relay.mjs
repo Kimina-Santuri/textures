@@ -161,7 +161,15 @@ function joinParts(b) {
   const extra = (b.parts || []).slice(1).filter(f => fs.existsSync(f));
   if (!extra.length) return;
   try {
-    for (const f of extra) { fs.appendFileSync(b.recordPath, fs.readFileSync(f)); fs.rmSync(f, {force: true}); }
+    const buf = Buffer.alloc(1 << 20);   // copy in 1 MB pieces: parts of a long show are hundreds of MB
+    const out = fs.openSync(b.recordPath, 'a');
+    try {
+      for (const f of extra) {
+        const inp = fs.openSync(f, 'r');
+        try { let n; while ((n = fs.readSync(inp, buf, 0, buf.length, null)) > 0) fs.writeSync(out, buf, 0, n); } finally { fs.closeSync(inp); }
+        fs.rmSync(f, {force: true});
+      }
+    } finally { fs.closeSync(out); }
     log(`recording joined from ${extra.length + 1} parts`);
   } catch (e) { log('could not join recording parts:', e.message); }
 }

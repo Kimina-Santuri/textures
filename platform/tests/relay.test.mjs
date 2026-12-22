@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {signedPut} from '../server/relay/r2.mjs';
+import {signedPut, signedList, bucketUsage, putObject} from '../server/relay/r2.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'textures-relay-'));
@@ -226,6 +226,26 @@ try {
   ok('joining is refused while someone is on air', refused.status === 409 && /on air/.test(refused.error), JSON.stringify(refused));
   onAir.ws.send('end');
   await onAir.closed;
+
+  // Space for uploads: staff only; local mode reports the server disk (no R2 or Supabase configured).
+  const stNo = await fetch(`${base}/storage`);
+  ok('the storage numbers need a staff sign-in', stNo.status === 403);
+  const st = await (await fetch(`${base}/storage`, {headers: auth})).json();
+  ok('…and report the server disk', st.disk && st.disk.total > 0 && st.disk.free > 0 && st.disk.free <= st.disk.total && !st.r2 && !st.images, JSON.stringify(st));
+  const r2env = {R2_ACCOUNT_ID: 'acct', R2_ACCESS_KEY_ID: 'AKID', R2_SECRET_ACCESS_KEY: 'secret', R2_BUCKET: 'bucket'};
+  const sl = signedList({query: {'list-type': '2', 'continuation-token': 'a/b+c='}, env: r2env, now: new Date('2026-12-22T10:00:00Z')});
+  ok('R2 listing is signed with SigV4 and the query encoded', sl.url === 'https://acct.r2.cloudflarestorage.com/bucket?continuation-token=a%2Fb%2Bc%3D&list-type=2' && /SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/.test(sl.headers.authorization));
+  const pages = ['<ListBucketResult><Contents><Key>a</Key><Size>100</Size></Contents><Contents><Key>b</Key><Size>250</Size></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>t&amp;1</NextContinuationToken></ListBucketResult>', '<ListBucketResult><Contents><Key>c</Key><Size>5</Size></Contents><IsTruncated>false</IsTruncated></ListBucketResult>'];
+  const seen = [];
+  const usage = await bucketUsage({env: r2env, fetchFn: async u => { seen.push(u); return {ok: true, text: async () => pages[seen.length - 1]}; }});
+  ok('R2 usage adds up every page of the listing', usage.bytes === 355 && usage.files === 3 && seen.length === 2 && seen[1].includes('continuation-token=t%261'), JSON.stringify(usage));
+
+  // Big recordings are streamed to R2, not read whole into memory (a 700 MB show killed the relay on 22 Dec 2026).
+  const bigFile = path.join(tmp, 'big.mp3');
+  fs.writeFileSync(bigFile, Buffer.alloc(5 * 1048576, 7));
+  let sent = null;
+  await putObject({key: 'recordings/big.mp3', file: bigFile, contentType: 'audio/mpeg', env: r2env, send: async (u, headers, file) => { let got = 0; const h = (await import('node:crypto')).createHash('sha256'); for await (const c of fs.createReadStream(file)) { got += c.length; h.update(c); } sent = {got, hash: h.digest('hex'), claimed: headers['x-amz-content-sha256'], len: headers['content-length'], stream: true}; return {ok: true}; }});
+  ok('recordings go to R2 as a stream with the right length and hash', sent && sent.stream && sent.got === 5 * 1048576 && sent.len === String(5 * 1048576) && sent.hash === sent.claimed, JSON.stringify(sent));
 
   console.log(`Passed ${passed} relay checks.`);
 } catch (e) {

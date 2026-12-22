@@ -189,6 +189,13 @@
     config: cfg,
     // Also: the Journal link in the site menus (class nav-journal) shows only once a piece is published.
     load: opts => impl.load(opts).then(d => {
+      // A mix or track without its own cover uses that day's Go live poster (show id live-YYYY-MM-DD), so the night's
+      // recording carries the night's poster and follows it if the poster is replaced (user, 2026-12-22). Public
+      // pages only: the editor keeps the cover field empty, so a cover set there always wins.
+      if (!opts?.drafts) {
+        const posters = new Map((d.shows || []).filter(s => /^live-/.test(s.id || '') && s.poster).map(s => [s.date, s.poster]));
+        (d.mixes || []).forEach(m => { if (!m.artwork && posters.has(m.date)) m.artwork = posters.get(m.date); });
+      }
       if (!opts?.drafts && typeof document !== 'undefined') {
         const on = (d.posts || []).some(p => p.published !== false);
         document.querySelectorAll('.nav-journal').forEach(a => a.classList.toggle('on', on));
@@ -204,6 +211,14 @@
     remove: async (kind, id) => { if (!KINDS.includes(kind)) throw new Error(`Unknown content type: ${kind}`); await impl.remove(kind, id); if (mode === 'local') emit(kind); },
     saveStation: async station => { await impl.saveStation(station); if (mode === 'local') emit('station'); },
     live: () => impl.live(),
+    // The Go live tab's poster for the next livestream (shows with id live-YYYY-MM-DD): today's, else the soonest
+    // one coming up; null when there's none. Shown on the home page and on the live page beside the player.
+    livePoster(shows) {
+      const today = new Date().toLocaleDateString('en-CA', {timeZone: cfg.timezone || 'Africa/Nairobi'});
+      const ok = v => { const t = String(v || ''); if (/^assets\/(bg\/)?[\w.-]+$/i.test(t)) return true; try { return new URL(t).protocol === 'https:'; } catch { return false; } };
+      return (shows || []).filter(s => /^live-/.test(s.id || '') && s.published !== false && (s.date || '') >= today && ok(s.poster))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))[0] || null;
+    },
     broadcasts: limit => (impl.broadcasts ? impl.broadcasts(limit) : Promise.resolve([])),
     stats: days => (impl.stats ? impl.stats(days) : Promise.resolve([])),
     // Cloudflare's numbers (empty until migration 010 and the server's token are in place).
@@ -256,8 +271,24 @@
       await call(`/rest/v1/profiles?id=eq.${encodeURIComponent(id)}`, {method: 'PATCH', body: {role: role || null}, headers: {Prefer: 'return=minimal'}});
     },
     // Staff: upload a poster or photo to the public images bucket; returns its public address.
+    // Every image is made smaller first (long side 1600 px, JPEG 0.85), so a 4 MB phone photo becomes a few hundred
+    // KB for listeners on mobile data. Small images are kept as they are; if shrinking fails the original is used.
+    async shrinkImage(file, max = 1600) {
+      try {
+        if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+        if (k === 1 && file.size < 700 * 1024) return file;
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+        const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+        return blob && blob.size < file.size ? new File([blob], 'image.jpg', {type: 'image/jpeg'}) : file;
+      } catch { return file; }
+    },
     async uploadImage(file) {
       if (!/^image\/(jpeg|png|webp)$/.test(file?.type || '')) throw new Error('Use a JPEG, PNG or WebP image.');
+      file = await window.TexturesAPI.shrinkImage(file);
       if (file.size > 4 * 1024 * 1024) throw new Error('Images must be under 4 MB.');
       if (mode === 'local') return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = no; fr.readAsDataURL(file); });
       if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
@@ -294,6 +325,15 @@
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || 'Couldn’t start joining.');
       return j.job;
+    },
+    // Staff: space used for uploads (radio server GET /storage): {r2: {bytes, files, freeBytes}, images: {bytes,
+    // files, limitBytes}, disk: {free, total}, checked}; any part may carry {error} instead. Kept 10 min on the server.
+    async storage(fresh = false) {
+      if (!cfg.relayUrl) return null;
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      const r = await fetch(`${cfg.relayUrl}/storage${fresh ? '?fresh=1' : ''}`, {headers: {Authorization: `Bearer ${session?.access_token || ''}`}});
+      if (!r.ok) throw new Error('The radio server didn’t answer.');
+      return r.json();
     },
     async stitchStatus(job) {
       const r = await fetch(`${cfg.relayUrl}/stitch/${encodeURIComponent(job)}`);

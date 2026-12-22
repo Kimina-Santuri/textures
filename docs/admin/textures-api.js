@@ -326,6 +326,15 @@
       if (!r.ok) throw new Error(j.error || 'Couldn’t start joining.');
       return j.job;
     },
+    // Staff: space used for uploads (radio server GET /storage): {r2: {bytes, files, freeBytes}, images: {bytes,
+    // files, limitBytes}, disk: {free, total}, checked}; any part may carry {error} instead. Kept 10 min on the server.
+    async storage(fresh = false) {
+      if (!cfg.relayUrl) return null;
+      if (session && session.expires_at && session.expires_at * 1000 < Date.now() + 30_000) await refresh();
+      const r = await fetch(`${cfg.relayUrl}/storage${fresh ? '?fresh=1' : ''}`, {headers: {Authorization: `Bearer ${session?.access_token || ''}`}});
+      if (!r.ok) throw new Error('The radio server didn’t answer.');
+      return r.json();
+    },
     async stitchStatus(job) {
       const r = await fetch(`${cfg.relayUrl}/stitch/${encodeURIComponent(job)}`);
       return r.json();

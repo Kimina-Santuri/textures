@@ -575,6 +575,7 @@
 
       <div class="ogrid">
         ${reads.length ? `<section class="osec"><h3>Journal reads <small>30 days</small></h3>${bars(reads.slice(0, 8))}</section>` : ''}
+        <section class="osec" id="ospace"><h3>Space for uploads <small>checking…</small></h3></section>
         <section class="osec"><h3>On the site</h3><ul class="ocount">
           <li><b>${pub('mixes')}</b> mixes and tracks${drafts('mixes') ? ` <small>+ ${drafts('mixes')} draft</small>` : ''}</li>
           <li><b>${pub('artists')}</b> artists${drafts('artists') ? ` <small>+ ${drafts('artists')} draft</small>` : ''}</li>
@@ -583,10 +584,36 @@
           <li><b>${upcoming}</b> upcoming show${upcoming === 1 ? '' : 's'} listed</li></ul></section>
       </div>
       <p class="ometa onote">Counting began on 9 Dec 2026. Only daily totals are kept: no cookies, no IP addresses, nothing personal. A visitor is one browser’s first visit of the day; staff pages aren’t counted. Listeners on the off-air music aren’t counted (the server doesn’t report them).</p>`;
+    spaceCard($('ospace'));
     $('orefresh').onclick = () => overviewView(pane);
     $('oreport').onclick = () => fundingReport();
     $('ocsv').onclick = () => exportNumbers();
     if ($('ohist')) $('ohist').onclick = () => { tab = 'history'; draw(); };
+  }
+
+  // Space for uploads (Overview): mixes and recordings in Cloudflare R2, images in Supabase storage, the radio
+  // server's own disk. Loaded after the rest of the Overview so a slow answer never holds it up.
+  async function spaceCard(box, fresh = false) {
+    if (!box) return;
+    const size = b => b >= 1e9 ? `${(b / 1e9).toFixed(b >= 1e11 ? 0 : 1).replace(/\.0$/, '')} GB` : `${Math.max(0, Math.round(b / 1e6))} MB`;
+    const count = (v, one) => `${Number(v || 0).toLocaleString('en-GB')} ${one}${v === 1 ? '' : 's'}`;
+    const row = (name, used, cap, note) => {
+      const pct = cap ? Math.min(100, Math.round(used / cap * 100)) : 0;
+      return `<li class="ospace${pct >= 90 ? ' full' : pct >= 75 ? ' warn' : ''}"><div><b>${name}</b><span>${size(used)} of ${size(cap)} · ${size(Math.max(0, cap - used))} left</span></div><i><em style="width:${Math.max(1, pct)}%"></em></i><small>${note}</small></li>`;
+    };
+    let u;
+    try { u = await api.storage(fresh); } catch (e) { box.innerHTML = `<h3>Space for uploads</h3><p class="empty small">${esc(e.message)}</p>`; return; }
+    if (!box.isConnected) return;
+    if (!u) { box.innerHTML = '<h3>Space for uploads</h3><p class="empty small">Needs the radio server.</p>'; return; }
+    const rows = [];
+    if (u.r2?.error) rows.push(`<li class="ospace"><div><b>Mixes and recordings</b></div><small>${esc(u.r2.error)}</small></li>`);
+    else if (u.r2) { const left = Math.max(0, u.r2.freeBytes - u.r2.bytes); rows.push(row('Mixes and recordings', u.r2.bytes, u.r2.freeBytes, `${count(u.r2.files, 'file')} in Cloudflare R2. Free up to ${size(u.r2.freeBytes)}: about ${Math.floor(left / 86e6)} more hours of recordings. Past that it keeps working at about $0.015 per GB a month.`)); }
+    if (u.images?.error) rows.push(`<li class="ospace"><div><b>Images</b></div><small>${esc(u.images.error)}</small></li>`);
+    else if (u.images) rows.push(row('Images', u.images.bytes, u.images.limitBytes, `${count(u.images.files, 'image')}: posters, covers, gallery and journal pictures (Supabase, free plan limit). New uploads are made smaller automatically.`));
+    if (u.disk) rows.push(row('Radio server disk', u.disk.total - u.disk.free, u.disk.total, 'Recordings wait here until they’re uploaded, and the off-air music lives here.'));
+    const when = u.checked ? new Date(u.checked).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Nairobi'}) : '';
+    box.innerHTML = `<h3>Space for uploads <small>checked ${esc(when)} · <button class="switch" type="button" id="ospacefresh">Check again</button></small></h3><ul class="ocount">${rows.join('') || '<li>Nothing to show yet.</li>'}</ul>`;
+    $('ospacefresh').onclick = () => { box.querySelector('h3 small').textContent = 'checking…'; spaceCard(box, true); };
   }
 
   // ---------------------------------------------------------------- keeping the numbers: CSV and a funding report

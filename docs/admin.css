@@ -176,3 +176,12 @@ audio.prev { width: 100%; max-width: 520px; height: 40px; margin-top: 6px; displ
 .ominis b { display: block; font: 700 24px/1.15 var(--head); margin-top: 4px; }
 .ominis span { color: var(--grey); font-size: 12px; }
 @media (max-width: 860px) { .opair { grid-template-columns: 1fr; } }
+
+/* Space for uploads (Overview) */
+.ospace > div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: baseline; }
+.ospace > div b { font: 700 15px var(--head); text-transform: uppercase; letter-spacing: .04em; }
+.ospace > div span { font-variant-numeric: tabular-nums; }
+.ospace > i { display: block; height: 10px; margin: 6px 0; border: 1px solid var(--ink); background: var(--paper); }
+.ospace > i em { display: block; height: 100%; background: var(--ink); }
+.ospace.warn > i em { background: #b36b00; } .ospace.full > i em { background: #c0262d; }
+.ospace small { display: block; font-size: 13px; }
