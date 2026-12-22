@@ -32,6 +32,17 @@
     $('intro').textContent = st.intro || 'An artist-led collective exploring electronic music, experimental sound, live performance and beats.';
     $('facts').innerHTML = `<p class="kicker">Live</p><p>${esc(st.hours || 'Every Tuesday · 19:00–22:00 EAT')}</p><p class="kicker">From</p><p>Nairobi, Kenya</p>`;
 
+    // The next livestream's poster from the Go live tab, beside the Listen live button (above it on phones).
+    const lp = api.livePoster(d.shows);
+    if ($('hposter')) {
+      $('hposter').hidden = !lp;
+      document.body.classList.toggle('has-hposter', !!lp);
+      if (lp) {
+        if ($('hposterimg').getAttribute('src') !== lp.poster) $('hposterimg').src = lp.poster;
+        $('hpostercap').textContent = lp.date === today ? 'Tonight on Textures' : `Next on Textures · ${day(lp.date, {weekday: 'long', day: 'numeric', month: 'long'})}`;
+      }
+    }
+
     const upcoming = d.shows.filter(s => !s.date || s.date >= today);
     const feat = upcoming.find(s => s.featured) || upcoming[0] || d.shows.find(s => s.featured);
     if ($('featured')) $('featured').innerHTML = feat ? `<div class="feature">

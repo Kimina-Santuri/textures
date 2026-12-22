@@ -66,12 +66,11 @@
     document.title = s.live ? `● ${stationTitle(s.title, s.since)}` : 'Textures · Live';
     wasLive = !!s.live;
   }
-  // Today's poster (set in the editor's Go live tab), checked every minute so a mid-show change appears.
-  const img = v => { const t = String(v || ''); if (/^assets\/(bg\/)?[\w.-]+$/i.test(t)) return t; try { return new URL(t).protocol === 'https:' ? t : ''; } catch { return ''; } };
+  // The next livestream's poster (set in the editor's Go live tab: today's, or the soonest coming up), checked every
+  // minute so a mid-show change appears.
   async function poster() {
-    const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
     let url = '';
-    try { const d = await api.load(); const sh = (d.shows || []).find(x => x.date === today && img(x.poster)); url = sh ? img(sh.poster) : ''; } catch {}
+    try { const d = await api.load(); url = api.livePoster(d.shows)?.poster || ''; } catch {}
     const fig = $('poster');
     if (url && $('posterimg').getAttribute('src') !== url) $('posterimg').src = url;
     fig.hidden = !url;

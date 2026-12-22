@@ -204,6 +204,14 @@
     remove: async (kind, id) => { if (!KINDS.includes(kind)) throw new Error(`Unknown content type: ${kind}`); await impl.remove(kind, id); if (mode === 'local') emit(kind); },
     saveStation: async station => { await impl.saveStation(station); if (mode === 'local') emit('station'); },
     live: () => impl.live(),
+    // The Go live tab's poster for the next livestream (shows with id live-YYYY-MM-DD): today's, else the soonest
+    // one coming up; null when there's none. Shown on the home page and on the live page beside the player.
+    livePoster(shows) {
+      const today = new Date().toLocaleDateString('en-CA', {timeZone: cfg.timezone || 'Africa/Nairobi'});
+      const ok = v => { const t = String(v || ''); if (/^assets\/(bg\/)?[\w.-]+$/i.test(t)) return true; try { return new URL(t).protocol === 'https:'; } catch { return false; } };
+      return (shows || []).filter(s => /^live-/.test(s.id || '') && s.published !== false && (s.date || '') >= today && ok(s.poster))
+        .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))[0] || null;
+    },
     broadcasts: limit => (impl.broadcasts ? impl.broadcasts(limit) : Promise.resolve([])),
     stats: days => (impl.stats ? impl.stats(days) : Promise.resolve([])),
     // Cloudflare's numbers (empty until migration 010 and the server's token are in place).

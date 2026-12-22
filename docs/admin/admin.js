@@ -343,34 +343,65 @@
     });
   }
 
-  // Poster or photo for today's livestream: kept as today's show (id live-YYYY-MM-DD, published) so the live page
-  // can show it beside the player. One per day; replace or remove it any time, even mid-show.
+  // Poster for a livestream: kept as that day's show (id live-YYYY-MM-DD, published). The home page and the live page
+  // show the next one (today's, or the soonest coming up) beside the Listen live button, so it can go up days early.
+  // One per date; replace or remove it any time, even mid-show.
+  let posterDate = '';
+  // Posters are shown on the home page, so shrink them before upload (long side 1600 px, JPEG): a phone photo of
+  // 4 MB becomes a few hundred KB for listeners on mobile data. Falls back to the original file if anything fails.
+  async function shrinkPoster(file, max = 1600) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+      if (k === 1 && file.size < 700 * 1024) return file;
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+      return blob && blob.size < file.size ? new File([blob], 'poster.jpg', {type: 'image/jpeg'}) : file;
+    } catch { return file; }
+  }
   function posterBox(box) {
     const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Africa/Nairobi'});
-    const id = `live-${today}`;
+    const nextTuesday = () => { const d = new Date(`${today}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + ((9 - d.getUTCDay()) % 7)); return d.toISOString().slice(0, 10); };
+    if (!posterDate || posterDate < today) posterDate = api.livePoster(data.shows)?.date || nextTuesday();
+    const date = posterDate;
+    const id = `live-${date}`;
     const current = (data.shows || []).find(sh => sh.id === id);
     const poster = current?.poster || '';
-    box.innerHTML = `<form class="edit" id="posterform"><h3 class="wide" style="margin:0 0 6px;font:700 16px var(--head);text-transform:uppercase">Poster for today’s livestream</h3>
-      <p class="wide" style="margin:0 0 12px;color:var(--grey);font-size:14px">Optional. Shown on the live page (textures.co.ke/live.html) next to the Listen live button, today only.</p>
+    const upcoming = (data.shows || []).filter(sh => /^live-/.test(sh.id) && sh.date >= today && img(sh.poster)).sort((a, b) => (a.date < b.date ? -1 : 1));
+    const nice = d => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', {weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC'});
+    const shown = api.livePoster(data.shows);
+    box.innerHTML = `<form class="edit" id="posterform"><h3 class="wide" style="margin:0 0 6px;font:700 16px var(--head);text-transform:uppercase">Livestream poster</h3>
+      <p class="wide" style="margin:0 0 12px;color:var(--grey);font-size:14px">Optional. Shown on the home page and the live page next to the Listen live button, from when you save it until the end of the livestream’s day, so you can put it up a few days early.${shown ? ` Showing now: ${esc(nice(shown.date))}.` : ' Nothing showing now.'}</p>
+      <div class="field"><label for="posterdate">Livestream date</label><input type="date" id="posterdate" value="${esc(date)}" min="${esc(today)}"></div>
+      ${upcoming.length ? `<div class="field"><label>Saved posters</label><div>${upcoming.map(sh => `<button class="btn small" type="button" data-pdate="${esc(sh.date)}"${sh.date === date ? ' aria-pressed="true" style="font-weight:700"' : ''}>${esc(nice(sh.date))}</button>`).join(' ')}</div></div>` : ''}
       <div class="field wide"><div class="imgfield">${thumb(poster)}<div><input name="poster" value="${esc(poster)}" placeholder="Upload, or paste an https:// image address">
         <div class="upl" style="margin-top:6px"><label class="btn small" style="display:inline-flex;align-items:center">Upload poster<input type="file" accept="image/jpeg,image/png,image/webp" id="posterfile" hidden></label>
-        <small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP, under 4 MB</small></div></div></div></div>
+        <small style="text-transform:none;letter-spacing:0;font-weight:400;color:var(--grey)">JPEG, PNG or WebP. Big photos are made smaller automatically.</small></div></div></div></div>
       <div class="acts"><button class="btn primary" type="submit">Save poster</button>${poster ? '<button class="btn" type="button" id="posterremove">Remove poster</button>' : ''}</div></form>`;
     const field = box.querySelector('input[name="poster"]');
+    $('posterdate').onchange = () => { const v = $('posterdate').value; if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= today) { posterDate = v; posterBox(box); } else toast('Pick today or a later date.'); };
+    box.querySelectorAll('[data-pdate]').forEach(b => { b.onclick = () => { posterDate = b.dataset.pdate; posterBox(box); }; });
     $('posterfile').onchange = async () => {
       const file = $('posterfile').files[0]; if (!file) return;
       toast('Uploading…');
-      try { field.value = await api.uploadImage(file); box.querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Press Save poster.'); } catch (e) { toast(e.message); }
+      try { field.value = await api.uploadImage(await shrinkPoster(file)); box.querySelector('.thumb').outerHTML = thumb(field.value); toast('Uploaded. Press Save poster.'); } catch (e) { toast(e.message); }
     };
     const save = async url => {
-      const rec = {...(current || {}), id, title: current?.title || 'Livestream', artist: current?.artist || '', date: today, start: '00:00', end: '23:59', poster: url, published: true, featured: false};
+      const rec = {...(current || {}), id, title: current?.title || 'Livestream', artist: current?.artist || '', date, start: '00:00', end: '23:59', poster: url, published: true, featured: false};
       await api.save('shows', rec);
       data = await api.load({drafts: true});
     };
     $('posterform').onsubmit = async e => {
       e.preventDefault();
       if (!img(field.value.trim())) return toast('Upload a poster first, or paste an https:// image address.');
-      try { await save(field.value.trim()); toast('Poster saved. It’s on the live page now.'); posterBox(box); } catch (err) { toast(err.message); }
+      try {
+        await save(field.value.trim());
+        const next = api.livePoster(data.shows);
+        toast(next?.date === date ? 'Poster saved. It’s on the home page and the live page now.' : `Poster saved. It shows once the ${nice(next.date)} one is over.`);
+        posterBox(box);
+      } catch (err) { toast(err.message); }
     };
     if ($('posterremove')) $('posterremove').onclick = async () => {
       try { await api.remove('shows', id); data = await api.load({drafts: true}); toast('Poster removed.'); posterBox(box); } catch (err) { toast(err.message); }
