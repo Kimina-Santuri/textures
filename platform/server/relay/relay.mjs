@@ -23,7 +23,7 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import crypto from 'node:crypto';
 import {WebSocketServer} from 'ws';
-import {putObject} from './r2.mjs';
+import {putObject, uploadAndRemove} from './r2.mjs';
 import {mediaTools} from './media.mjs';
 
 const env = process.env;
@@ -207,7 +207,8 @@ async function finish(reason) {
   if (size > 0 && env.R2_BUCKET) {
     try {
       const key = `recordings/${path.basename(b.recordPath)}`;
-      await putObject({key, file: b.recordPath, contentType: 'audio/mpeg'});
+      await uploadAndRemove({key, file: b.recordPath, contentType: 'audio/mpeg'});   // server copy deleted once R2 has it
+      log(`recording uploaded (${Math.round(size / 1048576)} MB); server copy deleted`);
       recordingUrl = env.R2_PUBLIC_BASE ? `${env.R2_PUBLIC_BASE.replace(/\/$/, '')}/${key}` : key;
       const minutes = Math.max(1, Math.round((Date.now() - b.since) / 60000));
       const mix = await db('mixes', {method: 'POST', prefer: 'return=representation', body: [{title: b.title || 'Tuesday session', artist: b.user.name || '', mix_date: new Date(b.since).toISOString().slice(0, 10), duration: minutes >= 60 ? `${Math.floor(minutes / 60)} hr ${minutes % 60} min` : `${minutes} min`, audio_url: recordingUrl, published: false}]});

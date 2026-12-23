@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {signedPut, signedList, bucketUsage, putObject} from '../server/relay/r2.mjs';
+import {signedPut, signedList, bucketUsage, putObject, uploadAndRemove} from '../server/relay/r2.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'textures-relay-'));
@@ -246,6 +246,14 @@ try {
   let sent = null;
   await putObject({key: 'recordings/big.mp3', file: bigFile, contentType: 'audio/mpeg', env: r2env, send: async (u, headers, file) => { let got = 0; const h = (await import('node:crypto')).createHash('sha256'); for await (const c of fs.createReadStream(file)) { got += c.length; h.update(c); } sent = {got, hash: h.digest('hex'), claimed: headers['x-amz-content-sha256'], len: headers['content-length'], stream: true}; return {ok: true}; }});
   ok('recordings go to R2 as a stream with the right length and hash', sent && sent.stream && sent.got === 5 * 1048576 && sent.len === String(5 * 1048576) && sent.hash === sent.claimed, JSON.stringify(sent));
+
+  // After a show: the server's copy is deleted once R2 has the recording, and kept if the upload fails.
+  const recA = path.join(tmp, 'show-a.mp3'), recB = path.join(tmp, 'show-b.mp3');
+  fs.writeFileSync(recA, Buffer.alloc(1024, 1)); fs.writeFileSync(recB, Buffer.alloc(1024, 2));
+  await uploadAndRemove({key: 'recordings/a.mp3', file: recA, contentType: 'audio/mpeg', env: r2env, send: async () => ({ok: true})});
+  let failed = false;
+  await uploadAndRemove({key: 'recordings/b.mp3', file: recB, contentType: 'audio/mpeg', env: r2env, send: async () => ({ok: false, status: 500, text: async () => 'nope'})}).catch(() => { failed = true; });
+  ok('the server copy of a recording is deleted after a good upload, and kept after a failed one', !fs.existsSync(recA) && failed && fs.existsSync(recB));
 
   console.log(`Passed ${passed} relay checks.`);
 } catch (e) {

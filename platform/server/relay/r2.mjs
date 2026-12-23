@@ -55,6 +55,13 @@ export async function putObject({key, file, contentType, env = process.env, send
   if (!r.ok) throw new Error(`R2 upload failed: ${r.status} ${await r.text()}`);
 }
 
+// A show's recording: upload it, then delete the server's copy, so recordings don't pile up on the radio server's
+// disk (user, 2026-12-23). putObject throws if R2 didn't accept the whole file, and then the copy is kept.
+export async function uploadAndRemove({key, file, contentType, env = process.env, send}) {
+  await putObject({key, file, contentType, env, ...(send ? {send} : {})});
+  fs.rmSync(file, {force: true});
+}
+
 // How much is stored in the R2 bucket: lists every object (ListObjectsV2, 1,000 a page) and adds up the sizes.
 // Read-only. Used by the editor's "Space for uploads" card (GET /storage on the relay).
 const rfc3986 = s => encodeURIComponent(s).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
